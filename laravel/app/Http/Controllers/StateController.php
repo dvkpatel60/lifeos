@@ -16,7 +16,7 @@ final class StateController extends BrowserEndpoint
     private const KEYS = [
         'edi_focus_v1', 'daramd_periods_v1', 'daramd_active_period_v1', 'daramd_v1', 'daramd_budget_defaults_v1',
         'kanban_boards_v1', 'edi_goals_v1', 'edi_goals_drafts_v1', 'edi_notes_v1', 'edi_notepad_v1',
-        'edi_todos_v1', 'edi_growth_v1', 'edi_currency_v1', 'edi_language_v1', 'edi_calendar_v1', 'edi_timezone_v1',
+        'edi_todos_v1', 'edi_growth_v1', 'edi_currency_v1', 'edi_language_v1', 'edi_calendar_v1', 'edi_timezone_v1', 'edi_location_v1',
         'edi_os_theme', 'edifinance_theme', 'habittify_theme', 'edi_kanban_theme', 'edi_goals_theme', 'edi_notes_theme',
     ];
 
@@ -28,6 +28,7 @@ final class StateController extends BrowserEndpoint
     public function handle(Request $request): Response
     {
         require_once dirname(__DIR__, 4).'/lib/date_preferences.php';
+        require_once dirname(__DIR__, 4).'/lib/location.php';
 
         try {
             $accountId = (int) $request->attributes->get('lifeos.account')['id'];
@@ -63,6 +64,9 @@ final class StateController extends BrowserEndpoint
             }
             if (! life_os_date_preference_valid($key, $value)) {
                 return $this->reply(['error' => 'Invalid date preference.'], 422);
+            }
+            if ($key === LIFE_OS_LOCATION_KEY && ! life_os_location_valid($value)) {
+                return $this->reply(['error' => 'Invalid location.'], 422);
             }
             if (! array_key_exists('revision', $payload)) {
                 return $this->reply(['error' => 'Reload the app to use the current save protocol.'], 409);

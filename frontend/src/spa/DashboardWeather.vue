@@ -2,6 +2,7 @@
 import {computed,onBeforeUnmount,onMounted,ref,shallowRef,watch} from 'vue'
 import WeatherIllustration from './WeatherIllustration.vue'
 import {description,extractForecast,extractMarine,finite,windDirection,type WeatherResponse} from './dashboard-weather-model'
+import {LOCATION_CHANGED} from './location-preference'
 
 const props=withDefaults(defineProps<{active?:boolean}>(),{active:true})
 const i18n=(window as unknown as {lifeOsI18n:{
@@ -18,10 +19,11 @@ const dialog=ref<HTMLDialogElement>()
 const weather=shallowRef<ReturnType<typeof extractForecast>>()
 const tide=shallowRef<ReturnType<typeof extractMarine>>()
 const label=ref('')
+const needsLocation=ref(false)
 const busy=ref(true)
 const location=computed(()=>t(label.value||'Local forecast'))
 const current=computed(()=>weather.value?.current)
-const condition=computed(()=>current.value?t(description(current.value.weather_code)):t(weather.value===null?'Weather unavailable':'Loading forecast'))
+const condition=computed(()=>current.value?t(description(current.value.weather_code)):t(needsLocation.value?'Set your location in Settings':weather.value===null?'Weather unavailable':'Loading forecast'))
 const hours=computed(()=>{
   const row=current.value
   return !row?t(weather.value===null?'Local forecast unavailable':'Loading local forecast'):t('Updated {time} · local time',{time:digits(row.time?.slice(11,16)||'—')})
@@ -42,7 +44,7 @@ const days=computed(()=>{
   })
 })
 const marineDetail=computed(()=>{
-  if(!tide.value)return t(tide.value===null?'Try again shortly':'Near Qeshm · above mean sea level')
+  if(!tide.value)return t(tide.value===undefined?'Loading forecast':weather.value?'No tide data for this location':'Try again shortly')
   const {turn,height}=tide.value
   const level=t('{height} m vs mean sea level',{height:digits(height)})
   if(!turn)return level
@@ -57,17 +59,25 @@ const lifetime=new AbortController()
 async function refresh(){
   if(!props.active||request||lifetime.signal.aborted||(refreshTime&&Date.now()-refreshTime<15*60*1000))return
   const controller=new AbortController()
+  clearTimeout(timeout)
   request=controller;refreshTime=Date.now();busy.value=true
   timeout=setTimeout(()=>controller.abort(),16000)
   try{
     const response=await fetch('/weather.php',{headers:{Accept:'application/json'},signal:controller.signal})
     if(!response.ok)throw Error('Weather unavailable')
     const data=await response.json() as WeatherResponse
-    if(lifetime.signal.aborted)return
+    if(request!==controller||lifetime.signal.aborted)return
     if(typeof data?.location==='string')label.value=data.location
+    needsLocation.value=data?.needs_location===true
     weather.value=extractForecast(data||{});tide.value=extractMarine(data||{})
-  }catch{if(!lifetime.signal.aborted){weather.value=null;tide.value=null}}
-  finally{clearTimeout(timeout);request=undefined;if(!lifetime.signal.aborted)busy.value=false}
+  }catch{if(request===controller&&!lifetime.signal.aborted){weather.value=null;tide.value=null}}
+  finally{if(request===controller){clearTimeout(timeout);request=undefined;if(!lifetime.signal.aborted)busy.value=false}}
+}
+/** A new location makes the current forecast wrong, so drop it and skip the refresh interval. */
+function relocate(){
+  request?.abort();request=undefined;refreshTime=0
+  weather.value=undefined;tide.value=undefined
+  void refresh()
 }
 function open(){
   if(!props.active||!dialog.value||dialog.value.open)return
@@ -83,6 +93,7 @@ function close(){if(dialog.value?.open)dialog.value.close()}
 function visible(){if(!document.hidden)void refresh()}
 onMounted(()=>{
   window.addEventListener('focus',refresh,{signal:lifetime.signal})
+  window.addEventListener(LOCATION_CHANGED,relocate,{signal:lifetime.signal})
   document.addEventListener('visibilitychange',visible,{signal:lifetime.signal})
   interval=setInterval(visible,60000)
   void refresh()

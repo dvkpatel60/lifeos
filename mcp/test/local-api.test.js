@@ -25,7 +25,7 @@ test('disposable MySQL app: API CRUD, browser persistence and real MCP', { skip:
   const wrong = await fetch(base + '/api/v1/health', { headers: { Authorization: 'Bearer wrong' } });
   assert.equal(wrong.status, 401);
   assert.equal((await request('GET', 'health')).ok, true);
-  assert.equal((await request('GET', 'dashboard')).timezone, 'Asia/Tehran');
+  assert.equal((await request('GET', 'dashboard')).timezone, 'UTC');
   const beforeFinance = await request('GET', 'finance');
   const oldIncome = (await request('GET', 'finance/incomes')).find(income => income.id === 'airshoes')?.amount || 0;
   const expectedBalance = beforeFinance.income_total - oldIncome + 50000000 - beforeFinance.expense_total - 450000;

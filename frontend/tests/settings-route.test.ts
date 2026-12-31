@@ -116,3 +116,39 @@ it('only advertises retained secrets for the original mailbox and AI endpoint', 
   await nextTick()
   expect(get('imapPasswordSaved').hidden).toBe(true)
 })
+
+function stubGeolocation(answer: (ok: PositionCallback, fail: PositionErrorCallback) => void) {
+  vi.stubGlobal('isSecureContext', true)
+  const getCurrentPosition = vi.fn(answer)
+  Object.defineProperty(navigator, 'geolocation', { configurable: true, value: { getCurrentPosition } })
+  return getCurrentPosition
+}
+
+it('saves an approximate location and the browser timezone only after a click, then clears it', async () => {
+  const { storage, request } = await mounting()
+  const ask = stubGeolocation(ok => ok({ coords: { latitude: 45.308812, longitude: -75.898765 } } as GeolocationPosition))
+  const changed = vi.fn()
+  window.addEventListener('lifeos-location-changed', changed)
+  expect(ask).not.toHaveBeenCalled()
+  get('useLocation').click()
+  await vi.waitFor(() => expect(get('preferenceMessage').textContent).toBe('Location and timezone saved.'))
+  expect(storage.get('edi_location_v1')).toBe('{"latitude":45.31,"longitude":-75.9}')
+  expect(storage.get('timezone')).toBe(new Intl.DateTimeFormat().resolvedOptions().timeZone)
+  expect(JSON.stringify(request.mock.calls)).not.toContain('45.3088')
+  expect(get('locationHint').textContent).toContain('45.31, -75.9')
+  get('clearLocation').click()
+  await vi.waitFor(() => expect(storage.get('edi_location_v1')).toBe('system'))
+  await vi.waitFor(() => expect(get('clearLocation')).toBeNull())
+  expect(changed).toHaveBeenCalledTimes(2)
+  window.removeEventListener('lifeos-location-changed', changed)
+})
+
+it('explains a refused location request and saves nothing', async () => {
+  const { storage } = await mounting()
+  stubGeolocation((_, fail) => fail({ code: 1, PERMISSION_DENIED: 1 } as GeolocationPositionError))
+  get('useLocation').click()
+  await vi.waitFor(() => expect(get('preferenceMessage').textContent).toContain('Location access is blocked'))
+  expect(storage.has('edi_location_v1')).toBe(false)
+  expect(storage.has('timezone')).toBe(false)
+  expect(get<HTMLButtonElement>('useLocation').disabled).toBe(false)
+})

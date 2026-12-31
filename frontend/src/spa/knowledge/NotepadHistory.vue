@@ -54,7 +54,7 @@ async function pick(id:string) {
     const version = await get<Version>(new URLSearchParams({revision:id}))
     if (current !== generation) return
     selected.value = version
-    status.value = props.date(version.created_at) + ' · ' + props.t('Tehran time')
+    status.value = props.date(version.created_at) + ' · ' + ((window as Window & {lifeOsDates?: {timezone():string}}).lifeOsDates?.timezone() ?? '')
   } catch (error) { if (current === generation) status.value = errorMessage(error, 'Unable to load history.') }
   finally { if (current === generation) loading.value = false }
 }

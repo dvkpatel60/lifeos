@@ -19,18 +19,22 @@ function life_os_timezone_valid(string $value): bool
 
 function life_os_timezone(): string
 {
-    $value = (string) life_os_setting('timezone', 'LIFEOS_TIMEZONE', 'Asia/Tehran');
+    $value = (string) life_os_setting('timezone', 'LIFEOS_TIMEZONE', '');
+    if ($value === '') return 'UTC';
     if (!life_os_timezone_valid($value)) throw new RuntimeException('Invalid configured timezone.');
     return $value;
 }
 
-function life_os_weather_coordinates(): array
+/** Null when the server has no location of its own. */
+function life_os_weather_coordinates(): ?array
 {
     $result = [];
-    foreach ([['latitude', 'LIFEOS_WEATHER_LATITUDE', 26.9492, 90], ['longitude', 'LIFEOS_WEATHER_LONGITUDE', 56.2691, 180]] as [$key,$environment,$default,$limit]) {
-        $value = life_os_setting('weather_' . $key, $environment, $default);
+    foreach ([['latitude', 'LIFEOS_WEATHER_LATITUDE', 90], ['longitude', 'LIFEOS_WEATHER_LONGITUDE', 180]] as [$key,$environment,$limit]) {
+        $value = life_os_setting('weather_' . $key, $environment, '');
+        if ($value === '' || $value === null) continue;
         if (!is_numeric($value) || !is_finite((float) $value) || abs((float) $value) > $limit) throw new RuntimeException('Invalid weather ' . $key . '.');
         $result[$key] = (float) $value;
     }
-    return $result;
+    if (count($result) === 1) throw new RuntimeException('Set both weather coordinates or neither.');
+    return $result ?: null;
 }

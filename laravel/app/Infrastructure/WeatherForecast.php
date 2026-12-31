@@ -10,15 +10,10 @@ use Illuminate\Support\Facades\Http;
 
 final class WeatherForecast
 {
-    public function __construct(private Database $database) {}
-
-    public function fetch(): array
+    /** @param array{name:string, latitude:float, longitude:float} $location */
+    public function fetch(array $location, string $timezone): array
     {
-        $this->database->config();
-        require_once dirname(__DIR__, 3).'/lib/runtime_config.php';
-        $timezone = life_os_timezone();
-        $location = (string) life_os_setting('weather_location', 'LIFEOS_WEATHER_LOCATION', 'Qeshm');
-        $common = life_os_weather_coordinates() + ['timezone' => $timezone];
+        $common = ['latitude' => $location['latitude'], 'longitude' => $location['longitude'], 'timezone' => $timezone];
         $endpoints = [
             'weather' => ['https://api.open-meteo.com/v1/forecast', $common + [
                 'current' => 'temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,is_day',
@@ -39,7 +34,7 @@ final class WeatherForecast
             return $requests;
         });
 
-        $result = ['weather' => null, 'marine' => null, 'location' => $location, 'timezone' => $timezone];
+        $result = ['weather' => null, 'marine' => null, 'location' => $location['name'], 'timezone' => $timezone];
         foreach (array_keys($endpoints) as $key) {
             $response = $responses[$key] ?? null;
             if ($response instanceof Response && $response->status() === 200) {

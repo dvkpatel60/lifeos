@@ -23,10 +23,11 @@ return [
     // Optional exact loopback model server base URL, e.g. http://localhost:11434/v1.
     // Otherwise user-specified outbound endpoints must resolve to public addresses.
     'local_ai_base_url' => '',
-    'timezone' => 'Asia/Tehran',
-    'weather_latitude' => 26.9492,
-    'weather_longitude' => 56.2691,
-    'weather_location' => 'Qeshm',
+    // Optional server defaults; each account can detect its own in Settings. Set both coordinates or neither.
+    'timezone' => 'UTC',
+    'weather_latitude' => '',
+    'weather_longitude' => '',
+    'weather_location' => '',
     // true only behind a TLS-terminating reverse proxy you control.
     'trust_proxy' => false,
     // Email note invitations stay disabled unless both values are configured and PHP mail is operational.

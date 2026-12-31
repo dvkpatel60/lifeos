@@ -13,7 +13,7 @@
     }
     return formatters.get(zone);
   }
-  const defaultTimezone = () => window.appStorage?.defaultTimezone?.() || 'Asia/Tehran';
+  const defaultTimezone = () => window.appStorage?.defaultTimezone?.() || new Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   const timezone = () => {
     const saved = window.appStorage?.getItem(timezoneKey);
     return saved && saved !== 'system' ? saved : defaultTimezone();
