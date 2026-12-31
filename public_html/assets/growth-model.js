@@ -1,4 +1,4 @@
-import './goal-progress.js?v=workspace-dates-1';
+import './goal-progress.js?v=checked-1';
 // Connections live separately; source workspaces remain the owners of their records.
 export const KEY = 'edi_growth_v1';
 // name and hint translate when read: this module loads before the dictionary.

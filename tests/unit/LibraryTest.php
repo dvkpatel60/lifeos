@@ -39,12 +39,12 @@ final class LibraryTest extends TestCase
         self::assertSame(['value' => 2], $store->get('a', []));
     }
 
-    public function testCachePolicySeparatesDocumentsAndVersionedAssets(): void
+    public function testOnlyHashedChunksAreCachedWithoutRevalidation(): void
     {
-        self::assertSame('private, no-store', life_os_static_cache('html', ['v' => '1']));
-        self::assertSame('private, max-age=31536000, immutable', life_os_static_cache('js', ['v' => '1']));
-        self::assertSame('private, max-age=3600', life_os_static_cache('css', []));
-        self::assertSame('private, max-age=3600', life_os_static_cache('css', ['v' => ['1']]));
+        self::assertSame('private, no-store', life_os_static_cache('index.html'));
+        self::assertSame('private, max-age=31536000, immutable', life_os_static_cache('assets/vue-spa/chunks/main-CPiar8-5.js'));
+        self::assertSame('private, no-cache', life_os_static_cache('assets/vue-spa/entry.js'));
+        self::assertSame('private, no-cache', life_os_static_cache('assets/storage.js'));
     }
 
     public function testInvalidCalendarDateIsRejected(): void
