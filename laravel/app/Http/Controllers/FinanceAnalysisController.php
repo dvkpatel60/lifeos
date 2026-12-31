@@ -30,8 +30,13 @@ final class FinanceAnalysisController extends BrowserEndpoint
             // A page opened before the upgrade does not send a provider.
             $body = $this->body($request) + ['provider' => 'openai_compatible'];
             $action = $body['action'] ?? '';
-            if ($action === 'clear' || $action === 'save') {
-                $action === 'clear' ? ai_settings_clear($db) : ai_settings_save($db, $body);
+            if (in_array($action, ['save', 'use', 'remove', 'clear'], true)) {
+                match ($action) {
+                    'save' => ai_settings_save($db, $body),
+                    'use' => ai_settings_use($db, $body),
+                    'remove' => ai_settings_remove($db, $body),
+                    'clear' => ai_settings_clear($db),
+                };
                 $session->forget('assistant_chat_pending');
                 return $this->settings($db, $session->token());
             }

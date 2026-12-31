@@ -102,7 +102,7 @@ function ai_base_url(string $url): string
 
 function ai_model_id(string $model): string
 {
-    if (!preg_match('/^[A-Za-z0-9._:\/@+-]{1,200}$/D', $model)) throw new AiException('Choose a model.');
+    if (!preg_match('/^[A-Za-z0-9._:\/@+~-]{1,200}$/D', $model)) throw new AiException('Choose a model.');
     return $model;
 }
 
@@ -138,7 +138,10 @@ function ai_list_models(array $config, ?callable $http = null): array
                 $id = $model['id'] ?? null;
                 // OpenAI also lists speech, image and embedding models that cannot write text.
                 if (!is_string($id) || ($config['provider'] === 'openai' && preg_match('/embed|tts|whisper|dall-e|moderation|transcribe|realtime|audio|image|search/i', $id))) continue;
-                $models[] = ['id' => $id, 'name' => $id];
+                $entry = ['id' => $id, 'name' => is_string($model['name'] ?? null) && $model['name'] !== '' ? $model['name'] : $id];
+                // OpenRouter lists prices; other compatible servers do not, so nothing is claimed for them.
+                if (isset($model['pricing']['prompt'], $model['pricing']['completion'])) $entry['free'] = ai_model_is_free($model);
+                $models[] = $entry;
             }
             usort($models, fn ($a, $b) => strcmp($a['id'], $b['id']));
             return $models;
@@ -206,4 +209,14 @@ function ai_call(callable $http, string $method, string $url, array $headers, ?s
         default => 'The AI provider returned an error (HTTP ' . $response['status'] . ').',
     };
     throw new AiException($message . ($detail !== '' ? ' ' . $detail : ''));
+}
+
+function ai_model_is_free(array $model): bool
+{
+    foreach (['prompt', 'completion'] as $part) {
+        $price = $model['pricing'][$part];
+        if (!is_numeric($price) || (float) $price !== 0.0) return false;
+    }
+    // Free music and image models cannot chat or summarize.
+    return ($model['architecture']['output_modalities'] ?? ['text']) === ['text'];
 }

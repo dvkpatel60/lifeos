@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-// Saved chat and Finance AI settings against in-memory SQLite; no config.php, network or real key is used.
+// Connected AI providers against in-memory SQLite; no config.php, network or real key is used.
 putenv('LIFEOS_SECRET_KEY=ai-settings-test-only-key');
 require_once dirname(__DIR__) . '/lib/ai_settings.php';
 
 $db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
-$db->exec("CREATE TABLE ai_settings (user_id INTEGER PRIMARY KEY, provider TEXT NOT NULL, model TEXT NOT NULL, base_url TEXT NOT NULL DEFAULT '', secret TEXT NULL, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
+$db->exec("CREATE TABLE ai_connections (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, provider TEXT NOT NULL, base_url TEXT NOT NULL DEFAULT '', model TEXT NOT NULL, secret TEXT NULL, active INTEGER NOT NULL DEFAULT 0, UNIQUE (user_id, provider, base_url))");
 $checks = 0;
 function check(bool $condition, string $label): void { global $checks; if (!$condition) throw new RuntimeException('FAIL: ' . $label); $checks++; }
 function fails(callable $action, int $status, string $label): void {
@@ -18,7 +18,7 @@ function fails(callable $action, int $status, string $label): void {
     throw new RuntimeException('FAIL: expected error: ' . $label);
 }
 function as_user(int $id): void { $GLOBALS['life_os_request_user_id'] = $id; }
-$row = static fn (int $user) => $db->query('SELECT * FROM ai_settings WHERE user_id = ' . $user)->fetch() ?: null;
+$row = static fn (int $user) => $db->query('SELECT * FROM ai_connections WHERE active = 1 AND user_id = ' . $user)->fetch() ?: null;
 
 as_user(1);
 check(ai_settings_load($db) === null, 'A new account has no AI configuration');
@@ -36,7 +36,7 @@ check($view['hasKey'] === true && !str_contains(json_encode($view), 'sk-owner') 
 // A blank key keeps the saved one only for the same destination.
 ai_settings_save($db, ['provider' => 'anthropic', 'model' => 'claude-other', 'key' => '']);
 check(ai_settings_load($db)['key'] === 'sk-owner-secret' && ai_settings_load($db)['model'] === 'claude-other', 'Changing only the model keeps the key');
-fails(fn () => ai_settings_save($db, ['provider' => 'openai', 'model' => 'gpt-test', 'key' => '']), 422, 'Changing provider requires a new key');
+fails(fn () => ai_settings_save($db, ['provider' => 'openai', 'model' => 'gpt-test', 'key' => '']), 422, 'Another provider requires its own key');
 check(ai_settings_load($db)['provider'] === 'anthropic', 'A rejected change leaves the saved settings alone');
 ai_settings_save($db, ['provider' => 'openai_compatible', 'model' => 'm', 'key' => 'compat-key', 'baseUrl' => 'https://one.example.org/v1/']);
 check(ai_settings_load($db)['baseUrl'] === 'https://one.example.org/v1', 'The address is normalized');
@@ -64,7 +64,7 @@ ai_settings_save($db, ['provider' => 'anthropic', 'model' => 'claude-test', 'key
 as_user(2);
 check(ai_settings_load($db) === null && ai_settings_view($db)['hasKey'] === false, 'Another account sees nothing');
 fails(fn () => ai_settings_save($db, ['provider' => 'anthropic', 'model' => 'claude-test', 'key' => '']), 422, 'Another account cannot reuse the saved key');
-$db->exec("INSERT INTO ai_settings (user_id, provider, model, secret) SELECT 2, provider, model, secret FROM ai_settings WHERE user_id = 1");
+$db->exec("INSERT INTO ai_connections (user_id, provider, model, secret, active) SELECT 2, provider, model, secret, 1 FROM ai_connections WHERE user_id = 1 AND active = 1");
 fails(fn () => ai_settings_load($db), 409, 'Copied ciphertext cannot be opened by another account');
 fails(fn () => ai_settings_save($db, ['provider' => 'anthropic', 'model' => 'claude-test', 'key' => '']), 409, 'An unreadable key must be entered again');
 ai_settings_save($db, ['provider' => 'gemini', 'model' => 'gemini-test', 'key' => 'member-key']);
@@ -72,5 +72,43 @@ ai_settings_clear($db);
 check($row(2) === null && ai_settings_load($db) === null, 'Clear deletes the row');
 as_user(1);
 check(ai_settings_load($db)['key'] === 'sk-owner-secret', 'Clearing one account leaves the other');
+
+// Several providers stay connected; exactly one is in use.
+as_user(3);
+$ids = fn () => array_column(ai_settings_view($db)['connections'], 'id', 'provider');
+$using = fn () => array_column(array_filter(ai_settings_view($db)['connections'], fn ($c) => $c['active']), 'provider');
+ai_settings_save($db, ['provider' => 'anthropic', 'model' => 'claude-test', 'key' => 'first-key']);
+ai_settings_save($db, ['provider' => 'openai_compatible', 'model' => 'vendor/model:free', 'key' => 'second-key', 'baseUrl' => 'https://openrouter.ai/api/v1']);
+check(count($ids()) === 2 && $using() === ['openai_compatible'], 'A new provider joins the others and is used');
+check(!preg_match('/first-key|second-key|v1:/', json_encode(ai_settings_view($db))), 'No connection exposes its key or ciphertext');
+ai_settings_use($db, ['id' => $ids()['anthropic']]);
+check($using() === ['anthropic'] && ai_settings_load($db)['key'] === 'first-key' && ai_settings_view($db)['provider'] === 'anthropic', 'Switching uses the other provider with its own key');
+ai_settings_save($db, ['provider' => 'openai_compatible', 'model' => 'vendor/other', 'key' => '', 'baseUrl' => 'https://openrouter.ai/api/v1']);
+check(count($ids()) === 2 && ai_settings_load($db)['key'] === 'second-key' && ai_settings_load($db)['model'] === 'vendor/other', 'Editing keeps one row per address and its key');
+$foreign = $ids()['anthropic'];
+as_user(1);
+fails(fn () => ai_settings_use($db, ['id' => $foreign]), 404, 'Another account cannot use it');
+fails(fn () => ai_settings_remove($db, ['id' => $foreign]), 404, 'Another account cannot remove it');
+as_user(3);
+foreach ([null, '1', 0, 999999, [$foreign]] as $id) fails(fn () => ai_settings_use($db, ['id' => $id]), 404, 'Invalid connection id');
+ai_settings_remove($db, ['id' => $ids()['openai_compatible']]);
+check($using() === [] && ai_settings_load($db) === null && array_keys($ids()) === ['anthropic'], 'Removing the provider in use never switches to another unasked');
+fails(fn () => ai_settings_save($db, ['provider' => 'openai_compatible', 'model' => 'm', 'key' => '', 'baseUrl' => 'https://openrouter.ai/api/v1']), 422, 'A removed key does not come back');
+
+// Free models are recognized from OpenRouter prices, and only when they write text.
+$list = fn (array $data) => ai_list_models(['provider' => 'openai_compatible', 'key' => 'k', 'baseUrl' => 'https://openrouter.ai/api/v1'], fn () => ['status' => 200, 'body' => json_encode(['data' => $data])]);
+$free = ['prompt' => '0', 'completion' => '0'];
+$models = array_column($list([
+    ['id' => 'a/free', 'name' => 'A Free', 'pricing' => $free, 'architecture' => ['output_modalities' => ['text']]],
+    ['id' => 'b/music', 'pricing' => $free, 'architecture' => ['output_modalities' => ['text', 'audio']]],
+    ['id' => 'c/paid', 'pricing' => ['prompt' => '0', 'completion' => '0.000001'], 'architecture' => ['output_modalities' => ['text']]],
+    ['id' => 'd/router', 'pricing' => ['prompt' => '-1', 'completion' => '-1']],
+    ['id' => 'e/local'],
+]), null, 'id');
+check($models['a/free'] === ['id' => 'a/free', 'name' => 'A Free', 'free' => true], 'A zero-price text model is free');
+check(!$models['b/music']['free'] && !$models['c/paid']['free'] && !$models['d/router']['free'], 'Music, paid and variable-price models are not');
+check(!isset($models['e/local']['free']), 'A server without prices makes no claim');
+
+check(ai_model_id('~vendor/latest:free') === '~vendor/latest:free', 'OpenRouter alias IDs can be saved');
 
 echo "ai settings checks passed: $checks\n";

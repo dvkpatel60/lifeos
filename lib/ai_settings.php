@@ -7,38 +7,57 @@ require_once __DIR__ . '/user_context.php';
 require_once __DIR__ . '/secret_box.php';
 require_once __DIR__ . '/ai_client.php';
 
-/** Binds the encrypted key to this feature and account; separate from the email summary key. */
+/** Binds an encrypted key to this feature and account. */
 function ai_settings_secret_context(): string
 {
     return 'lifeos-ai-settings|' . life_os_user_id() . '|key';
 }
 
-function ai_settings_row(PDO $db): ?array
+/** @return list<array> every connected provider, oldest first */
+function ai_settings_rows(PDO $db): array
 {
-    $query = $db->prepare('SELECT provider, model, base_url, secret FROM ai_settings WHERE user_id = ?');
+    $query = $db->prepare('SELECT id, provider, model, base_url, secret, active FROM ai_connections WHERE user_id = ? ORDER BY id');
     $query->execute([life_os_user_id()]);
-    return $query->fetch(PDO::FETCH_ASSOC) ?: null;
+    return $query->fetchAll(PDO::FETCH_ASSOC);
 }
 
-/** The key stays on the server: the browser only learns whether one is saved. */
+/** The connection that chat, Finance and email summaries use. */
+function ai_settings_active(PDO $db): ?array
+{
+    foreach (ai_settings_rows($db) as $row) if ((int) $row['active'] === 1) return $row;
+    return null;
+}
+
+function ai_settings_find(PDO $db, string $provider, string $base): ?array
+{
+    foreach (ai_settings_rows($db) as $row) if ($row['provider'] === $provider && $row['base_url'] === $base) return $row;
+    return null;
+}
+
+/** Keys stay on the server: the browser only learns whether one is saved. */
 function ai_settings_view(PDO $db): array
 {
-    $row = ai_settings_row($db);
-    $providers = [];
-    foreach (AI_PROVIDERS as $id => $name) $providers[] = ['id' => $id, 'name' => $name];
-    return [
+    $public = static fn (?array $row): array => [
         'provider' => $row['provider'] ?? '',
         'model' => $row['model'] ?? '',
         'baseUrl' => $row['base_url'] ?? '',
         'hasKey' => !empty($row['secret']),
+    ];
+    $rows = ai_settings_rows($db);
+    $active = null;
+    foreach ($rows as $row) if ((int) $row['active'] === 1) $active ??= $row;
+    $providers = [];
+    foreach (AI_PROVIDERS as $id => $name) $providers[] = ['id' => $id, 'name' => $name];
+    return $public($active) + [
         'providers' => $providers,
+        'connections' => array_map(static fn (array $row): array => ['id' => (int) $row['id'], 'active' => $row === $active] + $public($row), $rows),
     ];
 }
 
 /** @return array{provider:string, model:string, key:string, baseUrl:string}|null */
 function ai_settings_load(PDO $db): ?array
 {
-    $row = ai_settings_row($db);
+    $row = ai_settings_active($db);
     if ($row === null) return null;
     return ['provider' => $row['provider'], 'model' => $row['model'], 'key' => ai_settings_key($row), 'baseUrl' => $row['base_url']];
 }
@@ -68,9 +87,8 @@ function ai_settings_connection(PDO $db, array $body): array
         catch (AiException $error) { throw new ApiException(422, 'invalid_url', $error->getMessage()); }
     }
     if ($key === '') {
-        $saved = ai_settings_row($db);
-        // Take the key from the row just checked: a second read could return another tab's newer key.
-        if ($saved !== null && $saved['provider'] === $provider && $saved['base_url'] === $base) $key = ai_settings_key($saved);
+        $saved = ai_settings_find($db, $provider, $base);
+        if ($saved !== null) $key = ai_settings_key($saved);
     }
     // Only a model server on this machine may run without a key; ai_client.php restricts which one.
     $local = in_array(strtolower((string) parse_url($base, PHP_URL_HOST)), ['localhost', '127.0.0.1', '[::1]'], true);
@@ -78,18 +96,63 @@ function ai_settings_connection(PDO $db, array $body): array
     return ['provider' => $provider, 'key' => $key, 'baseUrl' => $base];
 }
 
+/** Adds a provider, or updates the one already saved for the same address, and starts using it. */
 function ai_settings_save(PDO $db, array $body): void
 {
     $config = ai_settings_connection($db, $body);
     try { $model = ai_model_id(api_text($body['model'] ?? '', 'model', 200)); }
     catch (AiException $error) { throw new ApiException(422, 'invalid_model', $error->getMessage()); }
-    $secret = $config['key'] === '' ? null : secret_box_seal($config['key'], ai_settings_secret_context());
-    // One statement replaces the whole row, so a key is always stored with its own destination.
-    $db->prepare('REPLACE INTO ai_settings (user_id, provider, model, base_url, secret) VALUES (?, ?, ?, ?, ?)')
-        ->execute([life_os_user_id(), $config['provider'], $model, $config['baseUrl'], $secret]);
+    $entered = trim((string) ($body['key'] ?? '')) !== '';
+    $db->beginTransaction();
+    try {
+        $row = ai_settings_find($db, $config['provider'], $config['baseUrl']);
+        if ($row === null) {
+            // A kept key whose row has just been removed in another tab must not come back.
+            if (!$entered && $config['key'] !== '') throw new ApiException(422, 'invalid_key', 'Enter an API key.');
+            $db->prepare('INSERT INTO ai_connections (user_id, provider, base_url, model, secret) VALUES (?, ?, ?, ?, ?)')
+                ->execute([life_os_user_id(), $config['provider'], $config['baseUrl'], $model, $entered ? secret_box_seal($config['key'], ai_settings_secret_context()) : null]);
+            $id = (int) $db->lastInsertId();
+        } else {
+            $id = (int) $row['id'];
+            $db->prepare('UPDATE ai_connections SET model = ? WHERE id = ? AND user_id = ?')->execute([$model, $id, life_os_user_id()]);
+            if ($entered) {
+                $db->prepare('UPDATE ai_connections SET secret = ? WHERE id = ? AND user_id = ?')
+                    ->execute([secret_box_seal($config['key'], ai_settings_secret_context()), $id, life_os_user_id()]);
+            }
+        }
+        ai_settings_activate($db, $id);
+        $db->commit();
+    } catch (Throwable $error) {
+        if ($db->inTransaction()) $db->rollBack();
+        throw $error;
+    }
+}
+
+/** One statement switches providers, so two are never active together. */
+function ai_settings_activate(PDO $db, int $id): void
+{
+    $db->prepare('UPDATE ai_connections SET active = (id = ?) WHERE user_id = ?')->execute([$id, life_os_user_id()]);
+}
+
+function ai_settings_use(PDO $db, array $body): void
+{
+    ai_settings_activate($db, ai_settings_owned_id($db, $body));
+}
+
+/** Removing the provider in use leaves none chosen: data never moves to another one unasked. */
+function ai_settings_remove(PDO $db, array $body): void
+{
+    $db->prepare('DELETE FROM ai_connections WHERE id = ? AND user_id = ?')->execute([ai_settings_owned_id($db, $body), life_os_user_id()]);
+}
+
+function ai_settings_owned_id(PDO $db, array $body): int
+{
+    $id = $body['id'] ?? null;
+    if (is_int($id) && in_array($id, array_map(intval(...), array_column(ai_settings_rows($db), 'id')), true)) return $id;
+    throw new ApiException(404, 'not_found', 'This AI provider is no longer saved.');
 }
 
 function ai_settings_clear(PDO $db): void
 {
-    $db->prepare('DELETE FROM ai_settings WHERE user_id = ?')->execute([life_os_user_id()]);
+    $db->prepare('DELETE FROM ai_connections WHERE user_id = ?')->execute([life_os_user_id()]);
 }

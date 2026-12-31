@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-const LIFE_OS_SCHEMA_VERSION = 7;
+const LIFE_OS_SCHEMA_VERSION = 8;
 
 function life_os_schema_version(PDO $db): int {
     try { return (int) $db->query('SELECT MAX(version) FROM schema_migrations')->fetchColumn(); }
@@ -23,7 +23,7 @@ function life_os_migrate(PDO $db): int {
         $db->exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INT UNSIGNED PRIMARY KEY, applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB');
         $current = life_os_schema_version($db);
         $applied = 0;
-        foreach ([1 => 'life_os_schema_initial', 2 => 'life_os_schema_upgrade', 3 => 'life_os_schema_users', 4 => 'life_os_schema_mail', 5 => 'life_os_schema_notepad_history', 6 => 'life_os_schema_account_owner', 7 => 'life_os_schema_notepad_shares'] as $version => $migration) {
+        foreach ([1 => 'life_os_schema_initial', 2 => 'life_os_schema_upgrade', 3 => 'life_os_schema_users', 4 => 'life_os_schema_mail', 5 => 'life_os_schema_notepad_history', 6 => 'life_os_schema_account_owner', 7 => 'life_os_schema_notepad_shares', 8 => 'life_os_schema_ai_connections'] as $version => $migration) {
             if ($version <= $current) continue;
             $migration($db);
             $db->prepare('INSERT INTO schema_migrations (version) VALUES (?)')->execute([$version]);
@@ -234,15 +234,6 @@ function life_os_schema_initial(PDO $db): void
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         INDEX idx_attachment_card (board_id, card_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
-    // Chat and Finance AI settings. Separate from mail_accounts, whose rows require a mailbox.
-    $db->exec("CREATE TABLE IF NOT EXISTS ai_settings (
-        user_id INT UNSIGNED PRIMARY KEY,
-        provider VARCHAR(32) NOT NULL,
-        model VARCHAR(200) NOT NULL,
-        base_url VARCHAR(255) NOT NULL DEFAULT '',
-        secret TEXT NULL,
-        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     // Existing empty installations stay empty; defaults belong only to first setup.
     if ($freshHabits) {
         $now = gmdate('Y-m-d\TH:i:s\Z');
@@ -254,6 +245,54 @@ function life_os_schema_initial(PDO $db): void
                 $category->execute([$group,$now]);
                 $habit->execute([$name,$group,$color,$icon,$now]);
             }
+            $db->commit();
+        } catch (Throwable $error) {
+            if ($db->inTransaction()) $db->rollBack();
+            throw $error;
+        }
+    }
+}
+
+/**
+ * One row per AI provider an account has connected; chat, Finance and email summaries use the active one.
+ * Keys saved in the earlier single-provider table and in the email settings move here.
+ */
+function life_os_schema_ai_connections(PDO $db): void
+{
+    // Binary collation: addresses that differ only by case are different destinations.
+    $db->exec("CREATE TABLE IF NOT EXISTS ai_connections (
+        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        user_id INT UNSIGNED NOT NULL,
+        provider VARCHAR(32) NOT NULL,
+        base_url VARCHAR(255) NOT NULL DEFAULT '',
+        model VARCHAR(200) NOT NULL,
+        secret TEXT NULL,
+        active TINYINT(1) NOT NULL DEFAULT 0,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_ai_connection (user_id, provider, base_url)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin");
+    if ($db->query("SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'ai_settings'")->fetchColumn()) {
+        $db->exec('INSERT IGNORE INTO ai_connections (user_id, provider, base_url, model, secret, active) SELECT user_id, provider, base_url, model, secret, 1 FROM ai_settings');
+        // Dropped so that removing a provider leaves no second copy of its key behind.
+        $db->exec('DROP TABLE ai_settings');
+    }
+    $accounts = $db->query("SELECT user_id, ai_provider, ai_model, ai_base_url, ai_secret FROM mail_accounts WHERE ai_provider <> '' AND ai_model <> ''")->fetchAll(PDO::FETCH_ASSOC);
+    if ($accounts) require_once __DIR__ . '/secret_box.php';
+    foreach ($accounts as $account) {
+        $user = (int) $account['user_id'];
+        $secret = null;
+        if ($account['ai_secret'] !== null) {
+            $key = secret_box_open($account['ai_secret'], 'lifeos-mail|' . $user . '|ai');
+            if ($key === null) continue;
+            $secret = secret_box_seal($key, 'lifeos-ai-settings|' . $user . '|key');
+        }
+        $db->beginTransaction();
+        try {
+            $active = $db->prepare('SELECT COUNT(*) FROM ai_connections WHERE user_id = ? AND active = 1');
+            $active->execute([$user]);
+            $db->prepare('INSERT IGNORE INTO ai_connections (user_id, provider, base_url, model, secret, active) VALUES (?, ?, ?, ?, ?, ?)')
+                ->execute([$user, $account['ai_provider'], $account['ai_base_url'], $account['ai_model'], $secret, $active->fetchColumn() ? 0 : 1]);
+            $db->prepare("UPDATE mail_accounts SET ai_provider = '', ai_model = '', ai_base_url = '', ai_secret = NULL WHERE user_id = ?")->execute([$user]);
             $db->commit();
         } catch (Throwable $error) {
             if ($db->inTransaction()) $db->rollBack();

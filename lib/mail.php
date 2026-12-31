@@ -8,7 +8,7 @@ require_once __DIR__ . '/runtime_config.php';
 require_once __DIR__ . '/secret_box.php';
 require_once __DIR__ . '/imap_client.php';
 require_once __DIR__ . '/mime.php';
-require_once __DIR__ . '/ai_client.php';
+require_once __DIR__ . '/ai_settings.php';
 
 // Implicit-TLS IMAP only; a fixed port also keeps the server from probing arbitrary ports.
 const MAIL_IMAP_PORT = 993;
@@ -17,16 +17,12 @@ const MAIL_INBOX_TTL = 600;
 const MAIL_DIGEST_LIMIT = 60;
 const MAIL_DIGEST_COOLDOWN = 120;
 
-/** Credentials stay on the server: this view never contains a password or key. */
+/** Credentials stay on the server: this view never contains a password. */
 function mail_settings_view(?array $account): array
 {
-    $providers = [];
-    foreach (AI_PROVIDERS as $id => $name) $providers[] = ['id' => $id, 'name' => $name];
     return [
         'connected' => $account !== null,
         'imap' => ['host' => $account['imap_host'] ?? 'imap.gmail.com', 'user' => $account['imap_user'] ?? '', 'hasPassword' => $account !== null],
-        'ai' => ['provider' => $account['ai_provider'] ?? '', 'model' => $account['ai_model'] ?? '', 'baseUrl' => $account['ai_base_url'] ?? '', 'hasKey' => !empty($account['ai_secret'])],
-        'providers' => $providers,
     ];
 }
 
@@ -48,14 +44,6 @@ function mail_imap_password(array $account): string
     $password = secret_box_open((string) $account['imap_secret'], mail_secret_context('imap'));
     if ($password === null) throw new ApiException(409, 'mail_secret_unreadable', 'The saved app password can no longer be read. Enter it again in Settings.');
     return $password;
-}
-
-function mail_ai_config(array $account): ?array
-{
-    if (($account['ai_provider'] ?? '') === '' || ($account['ai_model'] ?? '') === '') return null;
-    $key = empty($account['ai_secret']) ? '' : secret_box_open((string) $account['ai_secret'], mail_secret_context('ai'));
-    if ($key === null) throw new ApiException(409, 'mail_secret_unreadable', 'The saved AI key can no longer be read. Enter it again in Settings.');
-    return ['provider' => $account['ai_provider'], 'model' => $account['ai_model'], 'key' => $key, 'baseUrl' => $account['ai_base_url']];
 }
 
 function mail_host(mixed $value): string
@@ -94,33 +82,16 @@ function mail_with_inbox(array $account, callable $work, ?callable $connect = nu
 
 function mail_save_settings(PDO $db, array $body, ?callable $connect = null): array
 {
-    api_fields($body, ['action', 'imap_host', 'imap_user', 'imap_password', 'ai_provider', 'ai_model', 'ai_base_url', 'ai_key', 'clear_ai_key']);
+    api_fields($body, ['action', 'imap_host', 'imap_user', 'imap_password']);
     $existing = mail_account($db);
     $host = mail_host($body['imap_host'] ?? '');
     $user = api_text($body['imap_user'] ?? '', 'imap_user', 255, true);
     $password = (string) ($body['imap_password'] ?? '');
     if (mb_strlen($password) > 500) throw new ApiException(422, 'validation_error', 'The app password is too long.');
     if ($password === '' && ($existing === null || $existing['imap_host'] !== $host || $existing['imap_user'] !== $user)) throw new ApiException(422, 'validation_error', 'Enter the app password for this mailbox.');
-    $provider = (string) ($body['ai_provider'] ?? '');
-    if ($provider !== '' && !isset(AI_PROVIDERS[$provider])) throw new ApiException(422, 'validation_error', 'Choose an AI provider.');
-    $model = trim((string) ($body['ai_model'] ?? ''));
-    $baseUrl = '';
-    try {
-        if ($provider !== '') ai_model_id($model);
-        if ($provider === 'openai_compatible') $baseUrl = ai_base_url((string) ($body['ai_base_url'] ?? ''));
-    } catch (AiException $error) {
-        throw new ApiException(422, 'validation_error', $error->getMessage());
-    }
-    $key = (string) ($body['ai_key'] ?? '');
-    if (mb_strlen($key) > 500 || preg_match('/[\x00-\x1F]/', $key)) throw new ApiException(422, 'validation_error', 'The API key is not valid.');
 
     $imapSecret = $password !== '' ? secret_box_seal($password, mail_secret_context('imap')) : $existing['imap_secret'];
-    $keepKey = $key === '' && empty($body['clear_ai_key']) && ($existing['ai_provider'] ?? '') === $provider
-        && ($provider !== 'openai_compatible' || ($existing['ai_base_url'] ?? '') === $baseUrl);
-    $aiSecret = $provider === '' ? null : ($key !== '' ? secret_box_seal($key, mail_secret_context('ai')) : ($keepKey ? ($existing['ai_secret'] ?? null) : null));
-    if ($provider !== '' && $provider !== 'openai_compatible' && $aiSecret === null) throw new ApiException(422, 'validation_error', 'Enter the API key for ' . AI_PROVIDERS[$provider] . '.');
-
-    $candidate = ['imap_host' => $host, 'imap_user' => $user, 'imap_secret' => $imapSecret, 'ai_provider' => $provider, 'ai_model' => $provider === '' ? '' : $model, 'ai_base_url' => $baseUrl, 'ai_secret' => $aiSecret];
+    $candidate = ['imap_host' => $host, 'imap_user' => $user, 'imap_secret' => $imapSecret];
     // Prove the mailbox works before saving; a changed account also drops the old inbox cache.
     $mailboxChanged = $existing === null || $password !== '' || $existing['imap_host'] !== $host || $existing['imap_user'] !== $user;
     if ($mailboxChanged) mail_with_inbox($candidate, fn () => true, $connect);
@@ -213,7 +184,7 @@ TEXT;
 function mail_generate_digest(PDO $db, array $account, ?callable $connect = null, ?callable $http = null, ?int $now = null): array
 {
     $now ??= time();
-    $ai = mail_ai_config($account);
+    $ai = ai_settings_load($db);
     if ($ai === null) throw new ApiException(409, 'mail_ai_missing', 'Choose an AI provider and model in Settings to get daily summaries.');
     if ((int) ($account['digest_attempt_at'] ?? 0) > $now - MAIL_DIGEST_COOLDOWN) throw new ApiException(429, 'mail_digest_cooldown', 'A summary was just requested. Try again in a couple of minutes.');
     $db->prepare('UPDATE mail_accounts SET digest_attempt_at = ? WHERE user_id = ?')->execute([$now, life_os_user_id()]);

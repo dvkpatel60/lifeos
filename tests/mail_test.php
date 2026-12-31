@@ -9,7 +9,8 @@ putenv('LIFEOS_TIMEZONE=UTC');
 require_once dirname(__DIR__) . '/lib/mail.php';
 
 $db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
-$db->exec('CREATE TABLE mail_accounts (user_id INTEGER PRIMARY KEY, imap_host TEXT NOT NULL, imap_user TEXT NOT NULL, imap_secret TEXT NOT NULL, ai_provider TEXT NOT NULL DEFAULT \'\', ai_model TEXT NOT NULL DEFAULT \'\', ai_base_url TEXT NOT NULL DEFAULT \'\', ai_secret TEXT NULL, inbox_json TEXT NULL, inbox_at INTEGER NULL, digest_attempt_at INTEGER NULL, updated_at TEXT NULL)');
+$db->exec("CREATE TABLE ai_connections (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, provider TEXT NOT NULL, base_url TEXT NOT NULL DEFAULT '', model TEXT NOT NULL, secret TEXT NULL, active INTEGER NOT NULL DEFAULT 0, UNIQUE (user_id, provider, base_url))");
+$db->exec('CREATE TABLE mail_accounts (user_id INTEGER PRIMARY KEY, imap_host TEXT NOT NULL, imap_user TEXT NOT NULL, imap_secret TEXT NOT NULL, inbox_json TEXT NULL, inbox_at INTEGER NULL, digest_attempt_at INTEGER NULL, updated_at TEXT NULL)');
 $db->exec('CREATE TABLE mail_digests (user_id INTEGER NOT NULL, digest_date TEXT NOT NULL, summary TEXT NOT NULL, message_count INTEGER NOT NULL, total_count INTEGER NOT NULL, model TEXT NOT NULL DEFAULT \'\', created_at INTEGER NOT NULL, PRIMARY KEY (user_id, digest_date))');
 $checks = 0;
 function check(bool $condition, string $label): void { global $checks; if (!$condition) throw new RuntimeException('FAIL: ' . $label); $checks++; }
@@ -137,9 +138,9 @@ fails(fn () => mail_save_settings($db, ['imap_host' => 'imap.gmail.com', 'imap_u
 check(mail_account($db) === null, 'nothing saved after a failed sign-in');
 check(!str_contains(implode("\n", array_merge(...array_map(fn ($server) => $server->commands, $servers))), 'wrong'), 'password never appears in the command log');
 fails(fn () => mail_save_settings($db, ['imap_host' => 'http://evil', 'imap_user' => 'me', 'imap_password' => 'x'], $connect), 422, 'host must be a server name');
-fails(fn () => mail_save_settings($db, ['imap_host' => 'imap.gmail.com', 'imap_user' => 'me@gmail.com', 'imap_password' => 'app-pass word', 'ai_provider' => 'anthropic', 'ai_model' => 'claude-opus-5-5'], $connect), 422, 'AI key required for a hosted provider');
+fails(fn () => mail_save_settings($db, ['imap_host' => 'imap.gmail.com', 'imap_user' => 'me@gmail.com', 'imap_password' => 'app-pass word', 'ai_key' => 'k'], $connect), 422, 'AI settings are not kept with the mailbox');
 $view = mail_save_settings($db, ['action' => 'save', 'imap_host' => 'IMAP.gmail.com', 'imap_user' => 'me@gmail.com', 'imap_password' => 'app-pass word'], $connect);
-check($view['connected'] && $view['imap']['host'] === 'imap.gmail.com' && $view['ai']['provider'] === '', 'mailbox saved without AI');
+check($view['connected'] && $view['imap']['host'] === 'imap.gmail.com', 'mailbox saved');
 check(!str_contains(json_encode($view), 'app-pass'), 'settings view never includes the password');
 $row = mail_account($db);
 check(!str_contains($row['imap_secret'], 'app-pass') && mail_imap_password($row) === 'app-pass word', 'password stored encrypted');
@@ -169,10 +170,8 @@ $http = function (string $method, string $url, array $headers, ?string $body) us
     }
     return ['status' => 200, 'body' => json_encode(['stop_reason' => 'end_turn', 'content' => [['type' => 'thinking', 'thinking' => ''], ['type' => 'text', 'text' => "Two emails today.\n## Deadlines and bills\n- Ali: invoice due Friday"]]])];
 };
-mail_save_settings($db, ['imap_host' => 'imap.gmail.com', 'imap_user' => 'me@gmail.com', 'ai_provider' => 'anthropic', 'ai_model' => 'claude-opus-5-5', 'ai_key' => 'sk-ant-test-key'], $connect);
+ai_settings_save($db, ['provider' => 'anthropic', 'model' => 'claude-opus-5-5', 'key' => 'sk-ant-test-key']);
 $row = mail_account($db);
-check(count($servers) === $connections + 1, 'changing only AI settings does not re-test the mailbox');
-check(!str_contains($row['ai_secret'], 'sk-ant') && mail_ai_config($row)['key'] === 'sk-ant-test-key', 'AI key stored encrypted');
 $digest = mail_generate_digest($db, $row, $connect, $http, $now);
 $call = end($requests);
 $sent = json_decode($call['body'], true);
@@ -215,11 +214,8 @@ check($unicode->literalLogin, 'non-ASCII password sent as a literal');
 // Saved credentials must not be forwarded to a newly selected server.
 fails(fn () => mail_save_settings($db, ['imap_host' => 'imap.example.com', 'imap_user' => 'me@gmail.com'], $connect), 422, 'changed IMAP host requires new password');
 fails(fn () => mail_save_settings($db, ['imap_host' => 'imap.gmail.com', 'imap_user' => 'other@gmail.com'], $connect), 422, 'changed IMAP user requires new password');
-mail_save_settings($db, ['imap_host' => 'imap.gmail.com', 'imap_user' => 'me@gmail.com', 'ai_provider' => 'openai_compatible', 'ai_model' => 'fixture', 'ai_base_url' => 'https://api.example.com/v1', 'ai_key' => 'fixture-custom-key'], $connect);
-mail_save_settings($db, ['imap_host' => 'imap.gmail.com', 'imap_user' => 'me@gmail.com', 'ai_provider' => 'openai_compatible', 'ai_model' => 'fixture', 'ai_base_url' => 'https://new.example.com/v1'], $connect);
-check(mail_ai_config(mail_account($db))['key'] === '', 'changing compatible AI base never carries old key to new host');
 
 // Disconnecting removes credentials and summaries.
-check(mail_disconnect($db)['connected'] === false && mail_account($db) === null && (int) $db->query('SELECT COUNT(*) FROM mail_digests')->fetchColumn() === 0, 'disconnect removes everything');
+check(mail_disconnect($db)['connected'] === false && ai_settings_load($db) !== null && mail_account($db) === null && (int) $db->query('SELECT COUNT(*) FROM mail_digests')->fetchColumn() === 0, 'disconnect removes the mailbox and summaries but keeps the shared AI provider');
 
 echo "mail checks passed: $checks\n";

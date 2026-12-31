@@ -58,7 +58,7 @@ async function api<T>(query:string,body?:{action:'digest'}):Promise<T> {
 }
 function settingsLink(error:unknown){
   const code=(error as {code?:string})?.code
-  return code==='mail_secret_unreadable'||code==='mail_auth_failed'?'Open Settings':''
+  return code==='mail_secret_unreadable'||code==='ai_secret_unreadable'||code==='mail_ai_missing'||code==='mail_auth_failed'?'Open Settings':''
 }
 async function loadSummary(generate=false){
   if(!props.active||life.signal.aborted||!connected.value||busySummary.value)return
