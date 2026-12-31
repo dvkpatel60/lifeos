@@ -2060,8 +2060,6 @@
   "Now using {name}.": "اکنون از {name} استفاده می‌شود.",
   "Could not update AI settings. Reload and try again.": "تنظیمات هوش مصنوعی به‌روزرسانی نشد. صفحه را دوباره بارگذاری کنید.",
   "Remove {name}? Its saved key is deleted from LifeOS.": "{name} حذف شود؟ کلید ذخیره‌شدهٔ آن از لایف‌اواس پاک می‌شود.",
-  "Connect one or more AI providers and choose which one LifeOS uses.": "یک یا چند سرویس هوش مصنوعی را متصل کنید و انتخاب کنید لایف‌اواس از کدام استفاده کند.",
-  "Chat messages, requested financial summaries and the last day of email for your daily summary go to the provider in use. Keys are stored encrypted on this server and are never shown again.": "پیام‌های گفت‌وگو، خلاصه‌های مالی درخواستی و ایمیل‌های یک روز گذشته برای خلاصهٔ روزانه به سرویس در حال استفاده فرستاده می‌شوند. کلیدها رمزگذاری‌شده در این سرور می‌مانند و دیگر نمایش داده نمی‌شوند.",
   "Connected providers": "سرویس‌های متصل",
   "In use": "در حال استفاده",
   "Use {name}": "استفاده از {name}",
@@ -2069,7 +2067,15 @@
   "No provider is in use. Choose one to turn chat and summaries back on.": "هیچ سرویسی در حال استفاده نیست. برای فعال شدن دوبارهٔ گفت‌وگو و خلاصه‌ها یکی را انتخاب کنید.",
   "Add provider": "افزودن سرویس",
   "Save and use": "ذخیره و استفاده",
-  "Once a day, the last 24 hours of email is sent to the AI provider in use to write the summary. Current model: {model}.": "روزی یک‌بار، ایمیل‌های ۲۴ ساعت گذشته برای تهیهٔ خلاصه به سرویس هوش مصنوعی در حال استفاده فرستاده می‌شود. مدل کنونی: {model}.",
   "Choose an AI provider to get a daily summary.": "برای دریافت خلاصهٔ روزانه، یک سرویس هوش مصنوعی انتخاب کنید.",
-  "Disconnect this mailbox? The saved app password and summaries are deleted from LifeOS.": "اتصال این صندوق ایمیل قطع شود؟ گذرواژهٔ برنامه و خلاصه‌های ذخیره‌شده از لایف‌اواس حذف می‌شوند."
+  "Disconnect this mailbox? The saved app password and summaries are deleted from LifeOS.": "اتصال این صندوق ایمیل قطع شود؟ گذرواژهٔ برنامه و خلاصه‌های ذخیره‌شده از لایف‌اواس حذف می‌شوند.",
+  "AI model": "مدل هوش مصنوعی",
+  "Not chosen": "انتخاب نشده",
+  "Same as Settings": "مطابق تنظیمات",
+  "Same as Settings ({name})": "مطابق تنظیمات ({name})",
+  "Could not load the models. You can still type a model ID.": "فهرست مدل‌ها دریافت نشد. همچنان می‌توانید شناسهٔ مدل را بنویسید.",
+  "Only used here. Other features keep their own choice.": "فقط در اینجا استفاده می‌شود. بخش‌های دیگر انتخاب خودشان را دارند.",
+  "Connect one or more AI providers and choose which one LifeOS uses. Chat, Finance and email can each use a different one.": "یک یا چند سرویس هوش مصنوعی را متصل کنید و انتخاب کنید لایف‌اواس از کدام استفاده کند. گفت‌وگو، مالی و ایمیل می‌توانند هرکدام سرویس دیگری داشته باشند.",
+  "Once a day, the last 24 hours of email is sent to your AI provider to write the summary. Current model: {model}.": "روزی یک‌بار، ایمیل‌های ۲۴ ساعت گذشته برای تهیهٔ خلاصه به سرویس هوش مصنوعی شما فرستاده می‌شود. مدل کنونی: {model}.",
+  "Chat messages, requested financial summaries and the last day of email for your daily summary go to the provider in use, or to the one you pick in each feature. Keys are stored encrypted on this server and are never shown again.": "پیام‌های گفت‌وگو، خلاصه‌های مالی درخواستی و ایمیل‌های یک روز گذشته برای خلاصهٔ روزانه به سرویس در حال استفاده، یا سرویسی که در هر بخش انتخاب کنید، فرستاده می‌شوند. کلیدها رمزگذاری‌شده در این سرور می‌مانند و دیگر نمایش داده نمی‌شوند."
 }

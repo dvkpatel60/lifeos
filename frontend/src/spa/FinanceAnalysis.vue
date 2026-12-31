@@ -2,7 +2,8 @@
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import type { incomeTrend } from './finance-analysis'
 import FinanceIcon from './FinanceIcon.vue'
-import { aiConfig } from './workspace-ai'
+import AiSwitcher from './AiSwitcher.vue'
+import { aiConfig, featureAi, postAi } from './workspace-ai'
 import type { LedgerSnapshot, ledgerSummary } from './finance-ledger'
 
 const props = defineProps<{trend?:ReturnType<typeof incomeTrend>; snapshot:LedgerSnapshot; summary:ReturnType<typeof ledgerSummary>; t:(key:string)=>string; number:(n:number)=>string}>()
@@ -43,24 +44,22 @@ const busy=ref(false),error=ref(''),advice=ref('')
 const highlighted=ref(-1)
 const lifetime=new AbortController()
 onBeforeUnmount(()=>lifetime.abort())
+const ai=computed(()=>featureAi('finance'))
 watch([()=>props.snapshot,aiConfig],()=>{ advice.value=''; error.value=''; highlighted.value=-1 })
 async function suggest(){
   const config=aiConfig.value
-  if(!config?.model || busy.value)return
+  const chosen=ai.value
+  if(!chosen?.model || busy.value)return
   const current=props.snapshot
   busy.value=true
   error.value=''
   try {
     const {income,spent,balance,budget,cappedSpent}=props.summary
     const summary={periodCount:current.periods.length,currency:current.currency,income,spent,balance,cappedBudget:budget,cappedSpent,categories:rows.value.slice(0,20)}
-    const response=await fetch('/finance-analysis.php',{method:'POST',cache:'no-store',redirect:'error',signal:lifetime.signal,
-      headers:{'Content-Type':'application/json','X-CSRF-Token':config.csrf},
-      body:JSON.stringify({action:'suggest',provider:config.provider,baseUrl:config.baseUrl,model:config.model,summary,language:document.documentElement.lang.split('-')[0]})})
-    if(!response.ok) throw Error()
-    const data=await response.json()
+    const data=await postAi<{text:string}>({action:'suggest',provider:chosen.provider,baseUrl:chosen.baseUrl,model:chosen.model,summary,language:document.documentElement.lang.split('-')[0]},lifetime.signal)
     if(current===props.snapshot && config===aiConfig.value) advice.value=data.text
-  } catch {
-    error.value=props.t('Check the API address, key and model.')
+  } catch(reason) {
+    error.value=(reason as Error).message||props.t('Check the API address, key and model.')
   } finally {busy.value=false}
 }
 </script>
@@ -110,11 +109,12 @@ async function suggest(){
         </div>
       </article>
     </div>
-    <article v-if="aiConfig?.model" :class="{'screen-only':!advice}">
+    <article v-if="ai?.model" :class="{'screen-only':!advice}">
       <div class="fa-line"><h3><FinanceIcon glyph="spark" :size="19"/> {{ t('AI suggestions') }}</h3></div>
       <div class="screen-only">
         <p>{{ t('Generate sends totals, currency and up to 20 category names, amounts and limits to the selected provider.') }}</p>
-        <button :disabled="busy||(!summary.spent&&!summary.income)" @click="suggest"><FinanceIcon glyph="spark" :size="19"/> {{ t('Generate suggestions') }} · {{ aiConfig.model }}</button>
+        <button :disabled="busy||(!summary.spent&&!summary.income)" @click="suggest"><FinanceIcon glyph="spark" :size="19"/> {{ t('Generate suggestions') }} · {{ ai.model }}</button>
+        <AiSwitcher feature="finance" :t="t" :number="number" :disabled="busy"/>
         <p role="status">{{ busy?t('Loading…'):error }}</p>
       </div>
       <p v-if="advice" class="fa-advice" dir="auto">{{ advice }}</p>

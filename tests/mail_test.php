@@ -10,6 +10,7 @@ require_once dirname(__DIR__) . '/lib/mail.php';
 
 $db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
 $db->exec("CREATE TABLE ai_connections (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, provider TEXT NOT NULL, base_url TEXT NOT NULL DEFAULT '', model TEXT NOT NULL, secret TEXT NULL, active INTEGER NOT NULL DEFAULT 0, UNIQUE (user_id, provider, base_url))");
+$db->exec('CREATE TABLE app_state (user_id INTEGER NOT NULL DEFAULT 1, state_key TEXT NOT NULL, state_value TEXT NOT NULL, PRIMARY KEY (user_id, state_key))');
 $db->exec('CREATE TABLE mail_accounts (user_id INTEGER PRIMARY KEY, imap_host TEXT NOT NULL, imap_user TEXT NOT NULL, imap_secret TEXT NOT NULL, inbox_json TEXT NULL, inbox_at INTEGER NULL, digest_attempt_at INTEGER NULL, updated_at TEXT NULL)');
 $db->exec('CREATE TABLE mail_digests (user_id INTEGER NOT NULL, digest_date TEXT NOT NULL, summary TEXT NOT NULL, message_count INTEGER NOT NULL, total_count INTEGER NOT NULL, model TEXT NOT NULL DEFAULT \'\', created_at INTEGER NOT NULL, PRIMARY KEY (user_id, digest_date))');
 $checks = 0;
@@ -188,6 +189,8 @@ $rejected = fn () => ['status' => 401, 'body' => json_encode(['error' => ['messa
 fails(fn () => mail_generate_digest($db, mail_account($db), $connect, $rejected, $now + 1200), 502, 'rejected key reported', 'rejected the API key');
 try { mail_generate_digest($db, mail_account($db), $connect, $rejected, $now + 1800); } catch (ApiException $error) { check(!str_contains($error->getMessage(), 'sk-ant-test-key'), 'provider error never repeats the key'); }
 
+check(mail_account($db)['digest_attempt_at'] === null, 'a failed summary can be retried at once with another model');
+
 // Model lists from every provider.
 $models = ai_list_models(['provider' => 'anthropic', 'key' => 'k'], $http);
 check(array_column($models, 'id') === ['claude-opus-5-5', 'claude-haiku-5-5'], 'Claude models listed across pages');
@@ -216,6 +219,6 @@ fails(fn () => mail_save_settings($db, ['imap_host' => 'imap.example.com', 'imap
 fails(fn () => mail_save_settings($db, ['imap_host' => 'imap.gmail.com', 'imap_user' => 'other@gmail.com'], $connect), 422, 'changed IMAP user requires new password');
 
 // Disconnecting removes credentials and summaries.
-check(mail_disconnect($db)['connected'] === false && ai_settings_load($db) !== null && mail_account($db) === null && (int) $db->query('SELECT COUNT(*) FROM mail_digests')->fetchColumn() === 0, 'disconnect removes the mailbox and summaries but keeps the shared AI provider');
+check(mail_disconnect($db)['connected'] === false && ai_settings_load($db, 'mail') !== null && mail_account($db) === null && (int) $db->query('SELECT COUNT(*) FROM mail_digests')->fetchColumn() === 0, 'disconnect removes the mailbox and summaries but keeps the shared AI provider');
 
 echo "mail checks passed: $checks\n";

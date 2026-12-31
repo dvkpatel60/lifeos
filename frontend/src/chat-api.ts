@@ -13,7 +13,7 @@ export interface BrowserStore {
   }>): Promise<unknown>
   sync(): Promise<unknown>
 }
-export type Translate = (message: string) => string
+export type Translate = (message: string, params?: Record<string, string>) => string
 export interface Chat {
   message(text: string): Promise<{ reply: string; proposal: Proposal | null }>
   decide(apply: boolean, proposal: Proposal): Promise<string>

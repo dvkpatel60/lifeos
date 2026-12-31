@@ -30,10 +30,11 @@ final class FinanceAnalysisController extends BrowserEndpoint
             // A page opened before the upgrade does not send a provider.
             $body = $this->body($request) + ['provider' => 'openai_compatible'];
             $action = $body['action'] ?? '';
-            if (in_array($action, ['save', 'use', 'remove', 'clear'], true)) {
+            if (in_array($action, ['save', 'use', 'choose', 'remove', 'clear'], true)) {
                 match ($action) {
                     'save' => ai_settings_save($db, $body),
                     'use' => ai_settings_use($db, $body),
+                    'choose' => ai_settings_choose($db, $body),
                     'remove' => ai_settings_remove($db, $body),
                     'clear' => ai_settings_clear($db),
                 };
@@ -43,7 +44,7 @@ final class FinanceAnalysisController extends BrowserEndpoint
             if ($action === 'models') {
                 return $this->reply(['models' => ai_list_models(ai_settings_connection($db, $body))]);
             }
-            $saved = ai_settings_load($db);
+            $saved = ai_settings_load($db, 'finance');
             // The page must agree on where the summary goes, in case settings changed elsewhere.
             if ($action !== 'suggest' || $saved === null || $saved['provider'] !== $body['provider']
                 || $saved['baseUrl'] !== ($body['baseUrl'] ?? '') || $saved['model'] !== ($body['model'] ?? null)
@@ -63,8 +64,8 @@ final class FinanceAnalysisController extends BrowserEndpoint
             return $this->reply(['text' => ai_complete($saved, $system, $prompt)]);
         } catch (ApiException $error) {
             return $this->failure($error->status, $error->errorCode, $error->getMessage());
-        } catch (AiException) {
-            return $this->failure(502, 'finance_ai_failed', 'Check the API address, key and model.');
+        } catch (AiException $error) {
+            return $this->failure(502, 'finance_ai_failed', $error->getMessage());
         } catch (Throwable $error) {
             error_log('LifeOS AI settings: '.get_class($error));
             return $this->failure(503, 'finance_ai_unavailable', 'AI settings are unavailable right now. Please try again.');

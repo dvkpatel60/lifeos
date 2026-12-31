@@ -2060,8 +2060,6 @@
   "Now using {name}.": "{name} est maintenant utilisé.",
   "Could not update AI settings. Reload and try again.": "Impossible de modifier les paramètres IA. Rechargez la page et réessayez.",
   "Remove {name}? Its saved key is deleted from LifeOS.": "Retirer {name} ? Sa clé enregistrée sera supprimée de LifeOS.",
-  "Connect one or more AI providers and choose which one LifeOS uses.": "Connectez un ou plusieurs fournisseurs d’IA et choisissez celui que LifeOS utilise.",
-  "Chat messages, requested financial summaries and the last day of email for your daily summary go to the provider in use. Keys are stored encrypted on this server and are never shown again.": "Les messages du chat, les résumés financiers demandés et les e-mails des dernières 24 heures pour votre résumé quotidien sont envoyés au fournisseur utilisé. Les clés sont chiffrées sur ce serveur et ne sont plus jamais affichées.",
   "Connected providers": "Fournisseurs connectés",
   "In use": "Utilisé",
   "Use {name}": "Utiliser {name}",
@@ -2069,7 +2067,15 @@
   "No provider is in use. Choose one to turn chat and summaries back on.": "Aucun fournisseur n’est utilisé. Choisissez-en un pour réactiver le chat et les résumés.",
   "Add provider": "Ajouter un fournisseur",
   "Save and use": "Enregistrer et utiliser",
-  "Once a day, the last 24 hours of email is sent to the AI provider in use to write the summary. Current model: {model}.": "Une fois par jour, les e-mails des dernières 24 heures sont envoyés au fournisseur d’IA utilisé pour rédiger le résumé. Modèle actuel : {model}.",
   "Choose an AI provider to get a daily summary.": "Choisissez un fournisseur d’IA pour obtenir un résumé quotidien.",
-  "Disconnect this mailbox? The saved app password and summaries are deleted from LifeOS.": "Déconnecter cette boîte mail ? Le mot de passe d’application et les résumés enregistrés seront supprimés de LifeOS."
+  "Disconnect this mailbox? The saved app password and summaries are deleted from LifeOS.": "Déconnecter cette boîte mail ? Le mot de passe d’application et les résumés enregistrés seront supprimés de LifeOS.",
+  "AI model": "Modèle d’IA",
+  "Not chosen": "Non choisi",
+  "Same as Settings": "Comme dans les paramètres",
+  "Same as Settings ({name})": "Comme dans les paramètres ({name})",
+  "Could not load the models. You can still type a model ID.": "Impossible de charger les modèles. Vous pouvez toujours saisir un identifiant.",
+  "Only used here. Other features keep their own choice.": "Utilisé uniquement ici. Les autres fonctions gardent leur propre choix.",
+  "Connect one or more AI providers and choose which one LifeOS uses. Chat, Finance and email can each use a different one.": "Connectez un ou plusieurs fournisseurs d’IA et choisissez celui que LifeOS utilise. Le chat, les finances et les e-mails peuvent chacun en utiliser un autre.",
+  "Once a day, the last 24 hours of email is sent to your AI provider to write the summary. Current model: {model}.": "Une fois par jour, les e-mails des dernières 24 heures sont envoyés à votre fournisseur d’IA pour rédiger le résumé. Modèle actuel : {model}.",
+  "Chat messages, requested financial summaries and the last day of email for your daily summary go to the provider in use, or to the one you pick in each feature. Keys are stored encrypted on this server and are never shown again.": "Les messages du chat, les résumés financiers demandés et les e-mails des dernières 24 heures pour votre résumé quotidien sont envoyés au fournisseur utilisé, ou à celui choisi dans chaque fonction. Les clés sont chiffrées sur ce serveur et ne sont plus jamais affichées."
 }

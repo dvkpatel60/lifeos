@@ -15,6 +15,9 @@ const AI_PROVIDERS = [
 // Claude models that accept server-side refusal fallbacks ("default" routing by refusal category).
 const AI_ANTHROPIC_FALLBACK_MODELS = ['claude-fable-5-1', 'claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5'];
 
+// Some gateways reserve credit for a model's largest possible reply unless a limit is sent.
+const AI_MAX_REPLY_TOKENS = 4000;
+
 final class AiException extends RuntimeException {}
 
 /** Validate the actual request URL and pin its address; never let a proxy re-resolve it. */
@@ -165,27 +168,30 @@ function ai_complete(array $config, string $system, string $prompt, ?callable $h
                 $headers[] = 'anthropic-beta: server-side-fallback-2026-07-01';
             }
             $data = ai_call($http, 'POST', 'https://api.anthropic.com/v1/messages', $headers, $json($body), $key);
-            if (($data['stop_reason'] ?? '') === 'refusal') throw new AiException('The model declined to summarize these emails.');
+            if (($data['stop_reason'] ?? '') === 'refusal') throw new AiException('The model declined this request.');
             $text = implode("\n", array_map(fn ($block) => (string) $block['text'], array_filter($data['content'] ?? [], fn ($block) => ($block['type'] ?? '') === 'text')));
             break;
         case 'gemini':
             $body = ['systemInstruction' => ['parts' => [['text' => $system]]], 'contents' => [['role' => 'user', 'parts' => [['text' => $prompt]]]]];
             $data = ai_call($http, 'POST', 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode($model) . ':generateContent', ['x-goog-api-key: ' . $key], $json($body), $key);
-            if (!empty($data['promptFeedback']['blockReason'])) throw new AiException('The model declined to summarize these emails.');
+            if (!empty($data['promptFeedback']['blockReason'])) throw new AiException('The model declined this request.');
             $text = implode('', array_map(fn ($part) => (string) ($part['text'] ?? ''), $data['candidates'][0]['content']['parts'] ?? []));
             break;
         case 'openai':
         case 'openai_compatible':
             $base = $config['provider'] === 'openai' ? 'https://api.openai.com/v1' : ai_base_url($config['baseUrl'] ?? '');
             $body = ['model' => $model, 'messages' => [['role' => 'system', 'content' => $system], ['role' => 'user', 'content' => $prompt]]];
+            // OpenAI's own newer models reject max_tokens, and it does not reserve credit.
+            if ($config['provider'] === 'openai_compatible') $body['max_tokens'] = AI_MAX_REPLY_TOKENS;
             $data = ai_call($http, 'POST', $base . '/chat/completions', $key !== '' ? ['Authorization: Bearer ' . $key] : [], $json($body), $key);
             $text = (string) ($data['choices'][0]['message']['content'] ?? '');
+            if (trim($text) === '' && ($data['choices'][0]['finish_reason'] ?? '') === 'length') throw new AiException('The model reached its reply limit before answering. Choose another model.');
             break;
         default:
             throw new AiException('Choose an AI provider.');
     }
     $text = trim($text);
-    if ($text === '') throw new AiException('The AI provider returned an empty summary. Try again or choose another model.');
+    if ($text === '') throw new AiException('The AI provider returned an empty reply. Try again or choose another model.');
     return $text;
 }
 
@@ -204,6 +210,7 @@ function ai_call(callable $http, string $method, string $url, array $headers, ?s
     $detail = mb_substr(trim(str_replace($key !== '' ? $key : "\0", '[key]', (string) $detail)), 0, 200);
     $message = match (true) {
         in_array($response['status'], [401, 403], true) => 'The AI provider rejected the API key.',
+        $response['status'] === 402 => 'The AI provider account does not have enough credit. Add credit or choose a free model.',
         $response['status'] === 404 => 'The AI provider could not find that model.',
         $response['status'] === 429 => 'The AI provider is rate limiting this key or it is out of credit. Try again later.',
         default => 'The AI provider returned an error (HTTP ' . $response['status'] . ').',

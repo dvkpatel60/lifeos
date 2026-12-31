@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AiSettings from './AiSettings.vue'
-import { aiConfig } from './workspace-ai'
+import { featureAi } from './workspace-ai'
 import { ref } from 'vue'
 import { useSettings } from './useSettings'
 
@@ -34,7 +34,7 @@ const { hasDraft, t, number, view, sections, travel, theme, preferences, waiting
           <label for="imapPassword">App password <span class="optional" id="imapPasswordSaved" :hidden="!mailbox?.imap.hasPassword || mailbox.imap.host !== mail.host.trim().toLowerCase() || mailbox.imap.user !== mail.username.trim()">saved · leave blank to keep</span></label><input id="imapPassword" v-model="mail.password" type="password" maxlength="500" autocomplete="new-password">
           <p class="hint">Use an app password, not your normal password. For Gmail, turn on 2-Step Verification, then create one at <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">myaccount.google.com/apppasswords</a>. LifeOS only reads your inbox: it never sends, deletes or marks mail as read.</p>
           <h3 class="form-subhead">AI summary</h3>
-          <p class="hint" id="mailAi">{{ aiConfig?.model ? t('Once a day, the last 24 hours of email is sent to the AI provider in use to write the summary. Current model: {model}.', { model: aiConfig.model }) : t('Choose an AI provider to get a daily summary.') }} <a href="#workspace-ai" @click.prevent="travel('workspace-ai')">{{ t('AI settings') }}</a></p>
+          <p class="hint" id="mailAi">{{ featureAi('mail')?.model ? t('Once a day, the last 24 hours of email is sent to your AI provider to write the summary. Current model: {model}.', { model: featureAi('mail')!.model }) : t('Choose an AI provider to get a daily summary.') }} <a href="#workspace-ai" @click.prevent="travel('workspace-ai')">{{ t('AI settings') }}</a></p>
           <div class="form-footer"><p class="status" id="mailMessage" :class="messages.mail?.kind" role="status" aria-live="polite">{{ messages.mail?.text }}</p><div class="footer-actions"><button type="button" class="secondary" id="mailDisconnect" :hidden="!mailbox?.connected" :disabled="mail.busy" @click="disconnectMail">Disconnect</button><button class="primary" id="mailSave" type="submit" :disabled="!mailbox || mail.busy">{{ t(mailbox?.connected ? 'Save' : 'Connect') }}</button></div></div>
         </form>
       </section>

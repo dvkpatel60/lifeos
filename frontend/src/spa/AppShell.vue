@@ -11,7 +11,7 @@ import DashboardMetrics from './dashboard/DashboardMetrics.vue'
 import DashboardWeather from './DashboardWeather.vue'
 import DashboardMail from './DashboardMail.vue'
 import { focusColors } from './focus-colors'
-import { aiConfig, loadAi } from './workspace-ai'
+import { featureAi, loadAi } from './workspace-ai'
 import AssistantChat from '../AssistantChat.vue'
 import {createChat,type Chat} from '../chat-api'
 import { useShellState } from './shell-state'
@@ -34,7 +34,7 @@ function updateScene(){
   sceneStyle.value=focusColors(hours+minutes/60)
 }
 const chat=shallowRef<Chat>()
-const t=(key:string)=>window.lifeOsI18n?.t(key)??key
+const t=(key:string,params?:Record<string,string>)=>window.lifeOsI18n?.t(key,params)??key
 onMounted(async()=>{
   updateScene()
   sceneTimer=window.setInterval(updateScene,30000)
@@ -71,7 +71,7 @@ onBeforeUnmount(()=>{sceneLife.abort();window.clearInterval(sceneTimer)})
   </Workspace>
   <WorkspaceDue />
   <WorkspaceTimeLog />
-  <Teleport to="body"><div v-if="chat && aiConfig?.model" data-lifeos-chat="vue" data-i18n-skip><AssistantChat :chat="chat" :t="t" :page="String(route.name ?? '')"/></div></Teleport>
+  <Teleport to="body"><div v-if="chat && featureAi('chat')?.model" data-lifeos-chat="vue" data-i18n-skip><AssistantChat :chat="chat" :t="t" :page="String(route.name ?? '')"/></div></Teleport>
 </template>
 
 <style>

@@ -11,10 +11,11 @@ require_once dirname(__DIR__) . '/db.php';
 require_once dirname(__DIR__) . '/lib/mail.php';
 
 $db = life_os_db();
-$users = $db->query("SELECT m.user_id FROM mail_accounts m JOIN app_users u ON u.id = m.user_id JOIN ai_connections c ON c.user_id = m.user_id AND c.active = 1 WHERE u.active = 1")->fetchAll(PDO::FETCH_COLUMN);
+$users = $db->query("SELECT DISTINCT m.user_id FROM mail_accounts m JOIN app_users u ON u.id = m.user_id JOIN ai_connections c ON c.user_id = m.user_id WHERE u.active = 1")->fetchAll(PDO::FETCH_COLUMN);
 $failed = 0;
 foreach ($users as $userId) {
     $GLOBALS['life_os_request_user_id'] = (int) $userId;
+    if (ai_settings_for($db, 'mail')[0] === null) continue;
     if (mail_digest($db) !== null) { echo "account $userId: already summarized today\n"; continue; }
     try {
         $digest = mail_generate_digest($db, mail_account($db));
