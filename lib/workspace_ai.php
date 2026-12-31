@@ -46,10 +46,10 @@ PROMPT;
     $json = preg_replace('/^\s*```(?:json)?\s*|\s*```\s*$/i', '', $answer);
     $intent = json_decode($json, true);
     if (!is_array($intent) || !in_array($intent['action'] ?? null, ['tasks','today','goals','add_task','complete_todo','complete_habit','uncomplete_habit','create_goal','create_note','create_notepad','update_note','update_notepad','set_goal','add_income','add_expense','add_category','expense_categories','query','reply'], true)) {
-        throw new AiException('Unexpected assistant response.');
+        throw new AiException('The model gave an answer LifeOS could not use. Try again or choose another model.');
     }
     if ($intent['action'] === 'set_goal' && !is_numeric($intent['percent'] ?? null)) {
-        throw new AiException('Missing percentage.');
+        throw new AiException('The model gave an answer LifeOS could not use. Try again or choose another model.');
     }
     return $intent;
 }

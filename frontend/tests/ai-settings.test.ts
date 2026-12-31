@@ -62,7 +62,7 @@ it('picks a free OpenRouter model from a single list',async()=>{
   expect(view.findAll('select')).toHaveLength(1)
   expect(view.find('datalist').exists()).toBe(false)
   expect(shown()).toHaveLength(3)
-  await view.get('#wsAiFree').setValue(true)
+  await view.get('#wsAiModelFree').setValue(true)
   expect(shown()).toEqual(['vendor/gem:free','vendor/llama:free'])
   const model=view.get('#wsAiModel')
   await model.setValue('llama')

@@ -3,9 +3,30 @@ import { shallowRef } from 'vue'
 type AiChoice = {provider:string;baseUrl:string;model:string;hasKey:boolean}
 export type AiConnection = AiChoice & {id:number;active:boolean}
 export type AiModel = {id:string;name:string;free?:boolean}
-/** The provider in use, plus every connected one. */
-export type AiConfig = AiChoice & {csrf:string;providers:{id:string;name:string}[];connections?:AiConnection[]}
+export type AiFeature = 'chat'|'mail'|'finance'
+export type AiFeatureChoice = AiChoice & {connection:number|null;custom:boolean}
+/** The provider in use, every connected one, and what each feature uses. */
+export type AiConfig = AiChoice & {csrf:string;providers:{id:string;name:string}[];connections?:AiConnection[];features?:Record<AiFeature,AiFeatureChoice>}
 export const aiConfig = shallowRef<AiConfig>()
+export const OPENROUTER = 'https://openrouter.ai/api/v1'
+/** What a feature uses: its own choice, or the provider in use. */
+export function featureAi(feature:AiFeature):(AiChoice&Partial<AiFeatureChoice>)|undefined {
+  return aiConfig.value?.features?.[feature] ?? aiConfig.value
+}
+export function connectionName(connection:{provider:string;baseUrl:string}):string {
+  if(connection.baseUrl===OPENROUTER)return 'OpenRouter'
+  if(connection.provider==='openai_compatible')return connection.baseUrl.replace(/^https?:\/\//,'').split('/')[0]
+  return aiConfig.value?.providers.find(p=>p.id===connection.provider)?.name??connection.provider
+}
+/** Rejects with the server's explanation, or an empty message when there is none. */
+export async function postAi<T>(body:object,signal:AbortSignal):Promise<T> {
+  const response=await fetch('/finance-analysis.php',{method:'POST',cache:'no-store',redirect:'error',signal,
+    headers:{'Content-Type':'application/json','X-CSRF-Token':aiConfig.value?.csrf??''},body:JSON.stringify(body)})
+    .catch(()=>{throw Error('')})
+  const data=await response.json().catch(()=>({}))
+  if(!response.ok)throw Error(typeof data.error?.message==='string'?data.error.message:'')
+  return data
+}
 let version = 0
 export function updateAi(config?:AiConfig) {
   version++

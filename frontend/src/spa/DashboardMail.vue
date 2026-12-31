@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {computed,onBeforeUnmount,onMounted,ref,shallowRef,watch} from 'vue'
+import AiSwitcher from './AiSwitcher.vue'
 import {mailboxLink,summaryBlocks,type Digest,type Message} from './dashboard-mail-model'
 
 const props=withDefaults(defineProps<{active?:boolean}>(),{active:true})
@@ -84,6 +85,12 @@ async function loadSummary(generate=false){
     if(auto&&!life.signal.aborted&&props.active){autoRequested=true;void loadSummary(true)}
   }
 }
+// A summary that exists stays; choosing a model never sends mail by itself.
+function modelChanged(){
+  if(digest.value||busySummary.value)return
+  autoRequested=true
+  void loadSummary()
+}
 async function loadInbox(refresh=false){
   if(!props.active||life.signal.aborted||!connected.value||busyInbox.value)return
   busyInbox.value=true
@@ -141,6 +148,7 @@ defineExpose({refresh})
       </div>
       <div v-else-if="summaryText" class="empty-sm mail-empty">{{ t(summaryText) }}<template v-if="summaryLink"><br><a href="#settings">{{ t(summaryLink) }}</a></template></div>
     </div><p class="mail-foot" id="mailSummaryFoot">{{ foot }}</p>
+    <AiSwitcher feature="mail" :t="t" :number="number" :disabled="busySummary" @changed="modelChanged"/>
   </article>
   <article class="dash-card mail-card">
     <div class="card-head"><div><span class="card-kicker">{{ t('INBOX') }}</span><h3 class="card-title">{{ t('Recent email') }}</h3></div><div class="mail-head-side"><span class="card-extra" id="mailUnread">{{ unread }}</span>

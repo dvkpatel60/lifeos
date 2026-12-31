@@ -2,8 +2,9 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import type { AiModel } from './workspace-ai'
 
-const props=defineProps<{modelValue:string;models:AiModel[];t:(s:string,args?:Record<string,string>)=>string;number:(n:number)=>string}>()
-const emit=defineEmits<{'update:modelValue':[id:string]}>()
+const props=withDefaults(defineProps<{id?:string;modelValue:string;models:AiModel[];t:(s:string,args?:Record<string,string>)=>string;number:(n:number)=>string}>(),{id:'wsAiModel'})
+// choose: settled on a model, not just typing.
+const emit=defineEmits<{'update:modelValue':[id:string];choose:[id:string]}>()
 const input=ref<HTMLInputElement>(), list=ref<HTMLElement>()
 const open=ref(false), freeOnly=ref(false), highlighted=ref(-1)
 // Empty until something is typed, so opening the list shows every model and not just the chosen one.
@@ -43,6 +44,7 @@ function choose(model:AiModel){
   emit('update:modelValue',model.id)
   query.value=''
   open.value=false
+  emit('choose',model.id)
 }
 function filterFree(){
   query.value=''
@@ -62,7 +64,10 @@ function keydown(event:KeyboardEvent){
     event.preventDefault()
     const model=showing.value?matches.value[highlighted.value]:undefined
     if(model)choose(model)
+    else if(props.modelValue){open.value=false;emit('choose',props.modelValue)}
   } else if(event.key==='Escape'&&showing.value){
+    // Also keeps a surrounding dialog open.
+    event.preventDefault()
     event.stopPropagation()
     open.value=false
   }
@@ -75,13 +80,13 @@ async function reveal(){
 <template>
   <div class="picker">
     <div class="picker-head">
-      <label for="wsAiModel">{{ t('Model') }}</label>
-      <label v-if="freeCount" class="free-only"><input id="wsAiFree" v-model="freeOnly" type="checkbox" @change="filterFree"> {{ t('Free only ({count})',{count:number(freeCount)}) }}</label>
+      <label :for="id">{{ t('Model') }}</label>
+      <label v-if="freeCount" class="free-only"><input :id="id+'Free'" v-model="freeOnly" type="checkbox" @change="filterFree"> {{ t('Free only ({count})',{count:number(freeCount)}) }}</label>
     </div>
-    <input id="wsAiModel" ref="input" :value="modelValue" dir="ltr" maxlength="200" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" aria-controls="wsAiModels" :aria-expanded="showing" :aria-activedescendant="showing&&highlighted>=0?'wsAiModel-'+highlighted:undefined"
+    <input :id="id" ref="input" :value="modelValue" dir="ltr" maxlength="200" autocomplete="off" spellcheck="false" role="combobox" aria-autocomplete="list" :aria-controls="id+'s'" :aria-expanded="showing" :aria-activedescendant="showing&&highlighted>=0?id+'-'+highlighted:undefined"
       :placeholder="t(models.length?'Search models':'Fetch the list, or type a model ID')" @input="type" @focus="show" @click="show" @blur="open=false" @keydown="keydown">
-    <ul v-show="showing" id="wsAiModels" ref="list" role="listbox" :aria-label="t('Model')" dir="ltr" @mousedown.prevent>
-      <li v-for="(m,i) in matches" :id="'wsAiModel-'+i" :key="m.id" role="option" :aria-selected="i===highlighted" :class="{chosen:m.id===modelValue}" @click="choose(m)">
+    <ul v-show="showing" :id="id+'s'" ref="list" role="listbox" :aria-label="t('Model')" dir="ltr" @mousedown.prevent>
+      <li v-for="(m,i) in matches" :id="id+'-'+i" :key="m.id" role="option" :aria-selected="i===highlighted" :class="{chosen:m.id===modelValue}" @click="choose(m)">
         <span class="model-name">{{ m.name }}<small v-if="m.name!==m.id">{{ m.id }}</small></span>
         <span v-if="m.free" class="pill active">{{ t('Free') }}</span>
       </li>

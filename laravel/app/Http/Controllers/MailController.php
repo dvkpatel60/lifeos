@@ -35,7 +35,7 @@ final class MailController extends BrowserEndpoint
                     return $this->envelope(mail_inbox($db, $account, ($query['refresh'] ?? '') === '1'));
                 }
                 if ($view === 'digest') {
-                    return $this->envelope(['digest' => mail_digest($db), 'aiReady' => ai_settings_active($db) !== null]);
+                    return $this->envelope(['digest' => mail_digest($db), 'aiReady' => ai_settings_for($db, 'mail')[0] !== null]);
                 }
                 throw new ApiException(404, 'not_found', 'Unknown view.');
             }

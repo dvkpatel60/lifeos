@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
-import { aiConfig, loadAi, updateAi, type AiConfig, type AiConnection, type AiModel } from './workspace-ai'
+import { OPENROUTER, aiConfig, connectionName, loadAi, postAi, updateAi, type AiConfig, type AiConnection, type AiModel } from './workspace-ai'
 import AiModelPicker from './AiModelPicker.vue'
 import FinanceIcon from './FinanceIcon.vue'
 
-const OPENROUTER='https://openrouter.ai/api/v1'
 const props=withDefaults(defineProps<{t:(s:string,args?:Record<string,string>)=>string;number?:(n:number)=>string}>(),{number:String})
 const busy = ref(false), error = ref(''), notice = ref('')
 // OpenRouter is a shortcut for the compatible provider with its address filled in.
@@ -31,11 +30,6 @@ const existing = computed(()=>connections.value.find(c=>c.provider===provider.va
 const ready = computed(()=>!!provider.value && (!compatible.value||!!address.value) && (!!key.value||!!existing.value?.hasKey||local.value))
 const keyNote = computed(()=>existing.value?.hasKey?'saved · leave blank to keep':compatible.value?'optional for local servers':'')
 
-function nameOf(connection:{provider:string;baseUrl:string}){
-  if(connection.baseUrl===OPENROUTER)return 'OpenRouter'
-  if(connection.provider==='openai_compatible')return connection.baseUrl.replace(/^https?:\/\//,'').split('/')[0]
-  return aiConfig.value?.providers.find(p=>p.id===connection.provider)?.name??connection.provider
-}
 function changeHost(){
   key.value=''
   models.value=[]
@@ -65,11 +59,7 @@ async function request(action:string,details:object={}){
       show(aiConfig.value)
       return
     }
-    const response=await fetch('/finance-analysis.php',{method:'POST',cache:'no-store',redirect:'error',signal:lifetime.signal,
-      headers:{'Content-Type':'application/json','X-CSRF-Token':csrf.value},
-      body:JSON.stringify({action,...details})})
-    if(!response.ok) throw Error()
-    const data=await response.json()
+    const data=await postAi<AiConfig&{models:AiModel[]}>({action,...details},lifetime.signal)
     if(action==='models'){
       models.value=data.models
       if(!models.value.length) error.value=props.t('No models found. Enter a model ID.')
@@ -77,15 +67,15 @@ async function request(action:string,details:object={}){
     }
     updateAi(data)
     show(data)
-    if(action!=='remove') notice.value=props.t('Now using {name}.',{name:nameOf(data)})
-  } catch {
-    error.value=props.t(action==='load'?'Could not load AI settings.':action==='use'||action==='remove'?'Could not update AI settings. Reload and try again.':'Check the API address, key and model.')
+    if(action!=='remove') notice.value=props.t('Now using {name}.',{name:connectionName(data)})
+  } catch(reason) {
+    error.value=action==='models'&&(reason as Error).message||props.t(action==='load'?'Could not load AI settings.':action==='use'||action==='remove'?'Could not update AI settings. Reload and try again.':'Check the API address, key and model.')
   } finally {busy.value=false}
 }
 const listModels=()=>request('models',{provider:provider.value,baseUrl:address.value,key:key.value})
 const save=()=>request('save',{provider:provider.value,baseUrl:address.value,key:key.value,model:model.value})
 function remove(connection:AiConnection){
-  if(confirm(props.t('Remove {name}? Its saved key is deleted from LifeOS.',{name:nameOf(connection)}))) void request('remove',{id:connection.id})
+  if(confirm(props.t('Remove {name}? Its saved key is deleted from LifeOS.',{name:connectionName(connection)}))) void request('remove',{id:connection.id})
 }
 
 onMounted(()=>request('load'))
@@ -95,20 +85,20 @@ onMounted(()=>request('load'))
     <header class="section-heading">
       <span class="section-number"><FinanceIcon glyph="spark" :size="20"/></span>
       <div><h2 id="workspaceAiTitle">{{ t('AI settings') }}</h2>
-      <p>{{ t('Connect one or more AI providers and choose which one LifeOS uses.') }}</p></div>
+      <p>{{ t('Connect one or more AI providers and choose which one LifeOS uses. Chat, Finance and email can each use a different one.') }}</p></div>
     </header>
-    <p class="hint">{{ t('Chat messages, requested financial summaries and the last day of email for your daily summary go to the provider in use. Keys are stored encrypted on this server and are never shown again.') }}</p>
+    <p class="hint">{{ t('Chat messages, requested financial summaries and the last day of email for your daily summary go to the provider in use, or to the one you pick in each feature. Keys are stored encrypted on this server and are never shown again.') }}</p>
     <fieldset :disabled="busy||!csrf">
       <ul v-if="connections.length" class="connections" :aria-label="t('Connected providers')">
         <li v-for="c in connections" :key="c.id">
           <div class="connection-info">
-            <strong><bdi>{{ nameOf(c) }}</bdi> <span v-if="c.active" class="pill active">{{ t('In use') }}</span></strong>
+            <strong><bdi>{{ connectionName(c) }}</bdi> <span v-if="c.active" class="pill active">{{ t('In use') }}</span></strong>
             <small dir="ltr">{{ c.model }}</small>
           </div>
           <div class="connection-actions">
-            <button v-if="!c.active" type="button" class="secondary" :aria-label="t('Use {name}',{name:nameOf(c)})" @click="request('use',{id:c.id})">{{ t('Use') }}</button>
-            <button type="button" class="secondary" :aria-label="t('Edit {name}',{name:nameOf(c)})" @click="openForm(c)">{{ t('Edit') }}</button>
-            <button type="button" class="secondary" :aria-label="t('Remove {name}',{name:nameOf(c)})" @click="remove(c)"><FinanceIcon glyph="trash" :size="16"/></button>
+            <button v-if="!c.active" type="button" class="secondary" :aria-label="t('Use {name}',{name:connectionName(c)})" @click="request('use',{id:c.id})">{{ t('Use') }}</button>
+            <button type="button" class="secondary" :aria-label="t('Edit {name}',{name:connectionName(c)})" @click="openForm(c)">{{ t('Edit') }}</button>
+            <button type="button" class="secondary" :aria-label="t('Remove {name}',{name:connectionName(c)})" @click="remove(c)"><FinanceIcon glyph="trash" :size="16"/></button>
           </div>
         </li>
       </ul>

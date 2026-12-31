@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import { ChatResponseError, type Chat, type Proposal, type Translate } from './chat-api'
 
 import { useChatVoice } from './useChatVoice'
+import AiSwitcher from './spa/AiSwitcher.vue'
 
 const props = defineProps<{ chat: Chat; t: Translate; page?: string }>()
 const t = props.t
@@ -197,6 +198,7 @@ async function decide(apply: boolean) {
           stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
       </button>
     </header>
+    <AiSwitcher class="ac-model" feature="chat" :t="t" :disabled="busy || !!proposal" @changed="show()"/>
     <div ref="centre" class="ac-centre">
       <section v-if="!messages.length" class="ac-intro">
         <p class="ac-intro-copy">{{ t('Describe what you need. Your message goes to your AI provider. Changes require confirmation.') }}</p>
@@ -262,6 +264,11 @@ async function decide(apply: boolean) {
 </template>
 
 <style scoped>
+.ac-model { flex:none; padding:4px 15px; border-bottom:1px solid var(--border); }
+/* Choosing a model takes the conversation's place until it is settled. */
+.ac-model[open] { flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+.ac-model[open] + .ac-centre { display:none; }
+.ac-dialog:has(.ac-model[open]) { height:min(600px, calc(100dvh - 44px)); }
 .ac-voice, .ac-dictation { background:var(--surface-2); color:var(--text); height:43px; }
 .ac-voice[aria-pressed="true"], .ac-dictation[aria-pressed="true"] { background:var(--accent); color:var(--bg); }
 .ac-voice:disabled, .ac-dictation:disabled { opacity:.45; }

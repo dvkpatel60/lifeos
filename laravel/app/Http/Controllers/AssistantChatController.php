@@ -28,7 +28,7 @@ final class AssistantChatController extends BrowserEndpoint
         require_once dirname(__DIR__, 4).'/lib/chat_finance.php';
         try {
             $db = $this->database->connection();
-            $config = ai_settings_load($db);
+            $config = ai_settings_load($db, 'chat');
             if ($config === null) {
                 return $this->reply(['error' => 'Configure AI in Settings first.'], 403);
             }
@@ -47,6 +47,9 @@ final class AssistantChatController extends BrowserEndpoint
             }));
         } catch (ApiException $error) {
             return $this->reply(['error' => $error->getMessage()], $error->status);
+        } catch (\AiException $error) {
+            // These messages are written for the user and never contain the key.
+            return $this->reply(['error' => $error->getMessage()], 502);
         } catch (Throwable $error) {
             error_log('LifeOS Assistant Chat: '.get_class($error));
             return $this->reply(['error' => 'Assistant is temporarily unavailable.'], 503);
@@ -198,7 +201,7 @@ final class AssistantChatController extends BrowserEndpoint
                 $fa ? "تنظیم پیشرفت «{$title}» روی $percent درصد" : "Set “{$title}” to $percent%", $raw);
         }
 
-        throw new \AiException('Unsupported assistant action.');
+        throw new \AiException('The model gave an answer LifeOS could not use. Try again or choose another model.');
     }
 
     private function propose(Request $request, StateStore $store, string $key, string $op, array $input, bool $fa, string $label, ?string $raw = null): array

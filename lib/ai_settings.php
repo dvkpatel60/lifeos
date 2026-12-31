@@ -6,6 +6,11 @@ require_once __DIR__ . '/api_response.php';
 require_once __DIR__ . '/user_context.php';
 require_once __DIR__ . '/secret_box.php';
 require_once __DIR__ . '/ai_client.php';
+require_once __DIR__ . '/state_store.php';
+
+/** Features that may use a different provider or model from the one chosen in Settings. */
+const AI_FEATURES = ['chat', 'mail', 'finance'];
+const AI_CHOICES_KEY = 'ai_feature_choices';
 
 /** Binds an encrypted key to this feature and account. */
 function ai_settings_secret_context(): string
@@ -21,11 +26,23 @@ function ai_settings_rows(PDO $db): array
     return $query->fetchAll(PDO::FETCH_ASSOC);
 }
 
-/** The connection that chat, Finance and email summaries use. */
+/** The connection used by every feature without its own choice. */
 function ai_settings_active(PDO $db): ?array
 {
     foreach (ai_settings_rows($db) as $row) if ((int) $row['active'] === 1) return $row;
     return null;
+}
+
+/** @return array{0:?array, 1:bool} the connection a feature uses, and whether it was chosen for that feature */
+function ai_settings_for(PDO $db, string $feature): array
+{
+    $choice = (new StateStore($db))->get(AI_CHOICES_KEY, [])[$feature] ?? null;
+    if (is_array($choice)) {
+        foreach (ai_settings_rows($db) as $row) {
+            if ((int) $row['id'] === ($choice['connection'] ?? null)) return [['model' => $choice['model']] + $row, true];
+        }
+    }
+    return [ai_settings_active($db), false];
 }
 
 function ai_settings_find(PDO $db, string $provider, string $base): ?array
@@ -48,16 +65,22 @@ function ai_settings_view(PDO $db): array
     foreach ($rows as $row) if ((int) $row['active'] === 1) $active ??= $row;
     $providers = [];
     foreach (AI_PROVIDERS as $id => $name) $providers[] = ['id' => $id, 'name' => $name];
+    $features = [];
+    foreach (AI_FEATURES as $feature) {
+        [$row, $custom] = ai_settings_for($db, $feature);
+        $features[$feature] = ['connection' => $row === null ? null : (int) $row['id'], 'custom' => $custom] + $public($row);
+    }
     return $public($active) + [
+        'features' => $features,
         'providers' => $providers,
         'connections' => array_map(static fn (array $row): array => ['id' => (int) $row['id'], 'active' => $row === $active] + $public($row), $rows),
     ];
 }
 
 /** @return array{provider:string, model:string, key:string, baseUrl:string}|null */
-function ai_settings_load(PDO $db): ?array
+function ai_settings_load(PDO $db, string $feature): ?array
 {
-    $row = ai_settings_active($db);
+    [$row] = ai_settings_for($db, $feature);
     if ($row === null) return null;
     return ['provider' => $row['provider'], 'model' => $row['model'], 'key' => ai_settings_key($row), 'baseUrl' => $row['base_url']];
 }
@@ -137,6 +160,22 @@ function ai_settings_activate(PDO $db, int $id): void
 function ai_settings_use(PDO $db, array $body): void
 {
     ai_settings_activate($db, ai_settings_owned_id($db, $body));
+}
+
+/** Gives one feature its own provider and model; a null id returns it to the one in Settings. */
+function ai_settings_choose(PDO $db, array $body): void
+{
+    $feature = api_enum($body['feature'] ?? null, 'feature', AI_FEATURES);
+    $choice = null;
+    if (($body['id'] ?? null) !== null) {
+        try { $model = ai_model_id(api_text($body['model'] ?? '', 'model', 200)); }
+        catch (AiException $error) { throw new ApiException(422, 'invalid_model', $error->getMessage()); }
+        $choice = ['connection' => ai_settings_owned_id($db, $body), 'model' => $model];
+    }
+    $store = new StateStore($db);
+    $raw = $store->raw(AI_CHOICES_KEY);
+    $choices = array_filter([$feature => $choice] + $store->get(AI_CHOICES_KEY, []));
+    $store->compareAndSwap(AI_CHOICES_KEY, json_encode((object) $choices, JSON_THROW_ON_ERROR), $raw === null ? null : hash('sha256', $raw));
 }
 
 /** Removing the provider in use leaves none chosen: data never moves to another one unasked. */
