@@ -341,7 +341,7 @@ export function useSettings(root: Ref<HTMLElement | undefined>, dialog: Ref<HTML
     } catch { status('preference', 'Unable to load preferences. Reload to try again.', 'error') }
     if (life.signal.aborted) return
     void loadAccount()
-    const alerts = new URL('/assets/due-alerts-model.mjs?v=native-due-1', location.origin)
+    const alerts = new URL('/assets/due-alerts-model.mjs?v=checked-1', location.origin)
     void import(/* @vite-ignore */ alerts.href).then((module: Due) => { due = module; syncNotify() }).catch(() => { notify.supported = false })
   })
   watch(active, value => {

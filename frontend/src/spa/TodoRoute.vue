@@ -336,7 +336,7 @@ onMounted(async()=>{
   style.textContent=scopedCss;document.head.append(style)
   lifetime.signal.addEventListener('abort',()=>style.remove(),{once:true})
   try{
-    await Promise.all([browser.appStorageReady,browser.lifeOsRecordUuid ? Promise.resolve() : loadClassicScript('/assets/record-uuid.js?v=goal-uuid-1')])
+    await Promise.all([browser.appStorageReady,browser.lifeOsRecordUuid ? Promise.resolve() : loadClassicScript('/assets/record-uuid.js?v=checked-1')])
     if(disposed)return
     const raw=browser.appStorage.getItem(KEY)
     try{data.value=normalize(raw ? JSON.parse(raw):null)}catch{data.value=normalize(null)}

@@ -94,6 +94,15 @@ final class AssetController
 
         require_once dirname(__DIR__, 4).'/lib/http_cache.php';
 
-        return response()->file($resolved, ['Content-Type' => $mime, 'Cache-Control' => life_os_static_cache($ext, $request->query())]);
+        // The path on disk, so "/" is judged as index.html.
+        $asset = str_replace(DIRECTORY_SEPARATOR, '/', substr($resolved, strlen($root) + 1));
+        $response = response()->file($resolved, ['Content-Type' => $mime, 'Cache-Control' => life_os_static_cache($asset)]);
+        // Compare content, not dates: a rebuild or rollback can leave a changed file with an older date.
+        $response->setPrivate()->setAutoEtag();
+        // Apache adds "-gzip" to the tag of a compressed reply, and the browser sends it back.
+        $request->headers->set('If-None-Match', str_replace('-gzip"', '"', (string) $request->headers->get('If-None-Match')));
+        $response->isNotModified($request);
+
+        return $response;
     }
 }

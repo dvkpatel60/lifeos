@@ -96,6 +96,11 @@ if (process.env.LIFEOS_TEST_VUE_ASSETS === '1') {
         const bundle = await request('/' + asset + '?v=1', {...auth, json:false});
         assert.match(bundle.response.headers.get('content-type'), asset.endsWith('.css') ? /^text\/css(?:;|$)/i : /^(?:application|text)\/javascript(?:;|$)/i);
         assert.equal(bundle.text, readFileSync(new URL('../../public_html/' + asset, import.meta.url), 'utf8'));
+        // Only hashed chunks may be reused unasked, or an update would keep running the old app.
+        const cache = bundle.response.headers.get('cache-control');
+        assert.match(cache, asset.includes('/chunks/') ? /private.*immutable|immutable.*private/ : /no-cache/, asset);
+        assert.doesNotMatch(cache, asset.includes('/chunks/') ? /no-cache/ : /immutable|max-age=[1-9]/, asset);
+        assert.ok(bundle.response.headers.get('etag'), asset);
     }
 }
 const dashboard = async () => (await request('/api/v1/dashboard', {token:bearer})).data.data;

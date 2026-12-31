@@ -386,7 +386,7 @@ onMounted(async () => {
   document.head.append(style)
   life.signal.addEventListener('abort',() => style.remove(),{once:true})
   try {
-    await Promise.all([window.appStorageReady,loadClassicScript('/assets/goal-progress.js?v=workspace-dates-1'),loadClassicScript('/assets/record-uuid.js?v=goal-uuid-1')])
+    await Promise.all([window.appStorageReady,loadClassicScript('/assets/goal-progress.js?v=checked-1'),loadClassicScript('/assets/record-uuid.js?v=checked-1')])
     if (life.signal.aborted) return
     enabled.value = true
     adopt(true)

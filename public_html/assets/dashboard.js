@@ -1,9 +1,9 @@
-import { mountMailCard } from './mail-card.js?v=translation-2';
-import './html-escape.js?v=issue19-1';
-import './goal-progress.js?v=workspace-dates-1';
-import { refreshWeatherCard } from './weather.js?v=overview-compact-1';
+import { mountMailCard } from './mail-card.js?v=checked-1';
+import './html-escape.js?v=checked-1';
+import './goal-progress.js?v=checked-1';
+import { refreshWeatherCard } from './weather.js?v=checked-1';
 import { remainingSeconds } from './timer.mjs';
-import { mountGrowthOverview, refreshGrowthOverview } from './growth-overview.js?v=overview-2';
+import { mountGrowthOverview, refreshGrowthOverview } from './growth-overview.js?v=checked-1';
 
 const readJson = (key) => {
   try { return JSON.parse(appStorage.getItem(key) || 'null'); } catch { return null; }
