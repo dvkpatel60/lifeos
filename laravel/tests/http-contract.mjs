@@ -108,6 +108,8 @@ const saveDate = (key, value, revision = null, want = 200) =>
 await saveDate('edi_timezone_v1', '+03:30', null, 422);
 await saveDate('edi_calendar_v1', 'invalid', null, 422);
 await saveDate('edi_timezone_v1', 'Pacific/Kiritimati');
+await saveDate('edi_location_v1', '{"latitude":91,"longitude":0}', null, 422);
+await saveDate('edi_location_v1', 'Ottawa', null, 422);
 await saveDate('edi_calendar_v1', 'jalali');
 const defaultBudgetKey = 'daramd_budget_defaults_v1';
 const validBudgetTemplate = JSON.stringify({GBP:[{id:'food',label:'Food',target:100}]});
@@ -137,6 +139,11 @@ await request('/credentials.php', auth);
 assert.equal((await request('/kanban.php', {...auth, want:405})).response.headers.get('allow'), 'POST');
 await request('/mail.php', {session:'owner', method:'POST', want:403, body:{action:'disconnect'}});
 await request('/weather.php', {...auth, method:'POST', want:405});
+// No location is configured or saved, so nothing is sent to the forecast service.
+const unlocated = (await request('/weather.php', auth)).data;
+assert.equal(unlocated.needs_location, true);
+assert.equal(unlocated.weather, null);
+assert.equal(unlocated.timezone, 'America/New_York');
 await request('/storage/private/config.php', {...auth, want:404});
 
 const value = JSON.stringify({notes: [

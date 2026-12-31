@@ -1,4 +1,5 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, type Ref } from 'vue'
+import { LOCATION_CHANGED, LOCATION_KEY, browserTimezone, detectLocation, savedLocation } from './location-preference'
 
 type Kind = '' | 'error' | 'success'
 type Account = { id: string | number; username: string; role: string; active: boolean; created_at: string }
@@ -20,8 +21,8 @@ export function useSettings(root: Ref<HTMLElement | undefined>, dialog: Ref<HTML
   const view = ref('preferences')
   const sections = [['preferences', 'Preferences'], ['workspace-ai', 'AI settings'], ['email', 'Email'], ['account', 'My account'], ['people', 'Accounts'], ['about', 'About LifeOS']]
   const theme = ref(document.documentElement.dataset.theme || 'dark')
-  const preferences = reactive({ ready: false, language: i18n.lang(), currency: '', timezone: '', timezoneDefault: '', timezoneInUse: '', calendar: 'gregorian' })
-  const waiting = reactive({ language: false, currency: false, timezone: false, calendar: false, theme: false })
+  const preferences = reactive({ ready: false, language: i18n.lang(), currency: '', timezone: '', timezoneDefault: '', timezoneInUse: '', calendar: 'gregorian', location: '' })
+  const waiting = reactive({ language: false, currency: false, timezone: false, calendar: false, theme: false, location: false })
   const timezones = [...new Set(['UTC', ...(Intl.supportedValuesOf?.('timeZone') ?? [])])]
   const currencies = computed(() => {
     const values = currencyService.list.map(item => [item.code, t(item.name) + ' (' + t(item.unit) + ')'])
@@ -75,6 +76,8 @@ export function useSettings(root: Ref<HTMLElement | undefined>, dialog: Ref<HTML
       const saved = appStorage.getItem(dates.timezoneKey)
       preferences.timezone = saved && saved !== 'system' ? saved : ''
     }
+    const place = savedLocation(appStorage.getItem(LOCATION_KEY))
+    preferences.location = place ? place.latitude + ', ' + place.longitude : ''
     preferences.timezoneDefault = dates.defaultTimezone()
     preferences.timezoneInUse = dates.timezone()
     if (!waiting.calendar) preferences.calendar = appStorage.getItem(dates.calendarKey) === 'jalali' ? 'jalali' : 'gregorian'
@@ -119,6 +122,34 @@ export function useSettings(root: Ref<HTMLElement | undefined>, dialog: Ref<HTML
       waiting[key] = false
       if (key === 'timezone' || key === 'calendar') syncDates()
     }
+  }
+
+  async function saveLocation(value: string) {
+    await writePref(LOCATION_KEY, value, 'Unable to save your location.')
+    window.dispatchEvent(new Event(LOCATION_CHANGED))
+  }
+  async function useMyLocation() {
+    if (waiting.location) return
+    waiting.location = true
+    status('preference', 'Finding your location…')
+    try {
+      await saveLocation(JSON.stringify(await detectLocation()))
+      try {
+        const zone = browserTimezone()
+        if (zone) await writePref(dates.timezoneKey, zone, 'Unable to save date preferences.')
+        status('preference', 'Location and timezone saved.', 'success')
+      } catch { status('preference', 'Location saved. Choose your timezone from the list.', 'error') }
+    } catch (error) { status('preference', errorMessage(error), 'error') }
+    finally { waiting.location = false; syncDates() }
+  }
+  async function clearLocation() {
+    if (waiting.location) return
+    waiting.location = true
+    try {
+      await saveLocation('system')
+      status('preference', 'Location cleared.', 'success')
+    } catch (error) { status('preference', errorMessage(error), 'error') }
+    finally { waiting.location = false; syncDates() }
   }
 
   async function setTheme(value: string) {
@@ -334,5 +365,5 @@ export function useSettings(root: Ref<HTMLElement | undefined>, dialog: Ref<HTML
   })
   onBeforeUnmount(() => { life.abort(); themeObserver.disconnect(); cancelAnimationFrame(frame); erasePasswords() })
 
-  return { hasDraft, t, number: i18n.number, view, sections, travel, theme, preferences, waiting, timezones, currencies, languages: i18n.languages, messages, account, credentials, admin, userId, users, people, user, mailbox, mail, notify, initials, roleName, joined, savePreference, setTheme, loadUsers, openUser, closeUser, cancelUser, resetUser, saveUser, saveCredentials, signOut, changeProvider, loadModels, saveMail, disconnectMail, toggleNotify }
+  return { hasDraft, t, number: i18n.number, view, sections, travel, theme, preferences, waiting, timezones, currencies, languages: i18n.languages, messages, account, credentials, admin, userId, users, people, user, mailbox, mail, notify, initials, roleName, joined, savePreference, useMyLocation, clearLocation, setTheme, loadUsers, openUser, closeUser, cancelUser, resetUser, saveUser, saveCredentials, signOut, changeProvider, loadModels, saveMail, disconnectMail, toggleNotify }
 }

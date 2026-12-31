@@ -19,7 +19,7 @@ export const NOTIFY_WINDOW = 6 * 3600000;
 
 /** Today's YYYY-MM-DD in the workspace timezone. */
 export function workspaceDay(now = Date.now()) {
-  return globalThis.lifeOsDates?.day(now) ?? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tehran', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now));
+  return globalThis.lifeOsDates?.day(now) ?? new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(now));
 }
 export function addDays(day, delta) {
   const [y, m, d] = day.split('-').map(Number);

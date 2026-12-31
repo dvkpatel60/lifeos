@@ -68,6 +68,8 @@ jobs:
         run: |
           php tests/chat_finance_test.php
           php tests/workspace_chat_query_test.php
+          php tests/todos_read_test.php
+          php tests/location_test.php
 
       - name: Run MySQL migration regressions
         env:

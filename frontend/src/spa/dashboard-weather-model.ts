@@ -2,7 +2,7 @@ export const finite = (value: unknown): value is number => typeof value === 'num
 export type CurrentWeather = {temperature_2m:number;weather_code?:number;is_day?:boolean|number;apparent_temperature?:number;wind_speed_10m?:number;wind_direction_10m?:number;relative_humidity_2m?:number;time?:string}
 export type DaysWeather = {time:string[];weather_code?:number[];temperature_2m_max?:number[];temperature_2m_min?:number[]}
 export type Marine = {current?:{sea_level_height_msl?:number;time?:string};hourly?:{time?:string[];sea_level_height_msl?:number[]}}
-export type WeatherResponse = {location?:string;weather?:{current?:CurrentWeather;daily?:DaysWeather};marine?:Marine}
+export type WeatherResponse = {location?:string;needs_location?:boolean;weather?:{current?:CurrentWeather;daily?:DaysWeather};marine?:Marine}
 export function description(code?:number) {
   if(finite(code)&&code>=0&&code<=3&&Number.isInteger(code))return ['Clear sky','Mostly clear','Partly cloudy','Overcast'][code]
   if(code===undefined)return 'Weather forecast'

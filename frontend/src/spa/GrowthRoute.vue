@@ -240,7 +240,7 @@ onBeforeUnmount(()=>{lifetime.abort();dialogs?.dispose()})
     </details>
     <div v-if="!reviews.length" class="empty"><strong>{{ t('No reviews yet.') }}</strong><span>{{ t('Your first review captures wins, obstacles and one practical next step for each dimension.') }}</span></div>
   </div></section>
-  <details class="method"><summary>{{ t('How progress is calculated') }}</summary><p>{{ t('SMART progress averages measurable goals. Each goal combines its recorded measures (current ÷ target) and checklist completion, equally when both exist. Goals with no measurable progress show “No measures”. Habit consistency uses eligible daily opportunities over the last seven Tehran dates, including today. Archived goals and plans are excluded. These are activity indicators, not a rating of your life.') }}</p></details>
+  <details class="method"><summary>{{ t('How progress is calculated') }}</summary><p>{{ t('SMART progress averages measurable goals. Each goal combines its recorded measures (current ÷ target) and checklist completion, equally when both exist. Goals with no measurable progress show “No measures”. Habit consistency uses eligible daily opportunities over the last seven days in your timezone, including today. Archived goals and plans are excluded. These are activity indicators, not a rating of your life.') }}</p></details>
 </main>
 <dialog ref="planDialog" id="planDialog" aria-labelledby="planHeading" @cancel="savingPlan && $event.preventDefault()">
   <form id="planForm" @submit.prevent="savePlan"><header class="section-head"><h2 id="planHeading">{{ t(editing?'Edit long-term goal':'New long-term goal') }}</h2><button type="button" data-close :aria-label="t('Close')" @click="closePlan">✕</button></header>

@@ -1,4 +1,4 @@
-// Qeshm weather and marine data are served together by the local PHP endpoint.
+// Weather and marine data are served together by the local PHP endpoint.
 const $ = id => document.getElementById(id);
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const { t, number } = window.lifeOsI18n;
