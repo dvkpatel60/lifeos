@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,450;9..144,600;9..144,700&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Vazirmatn:wght@300;400;500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,450;9..144,600;9..144,700&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap");
 
 /* ── DESIGN TOKENS ─────────────────────────────────────────────────────────── */
 :root {
@@ -102,7 +102,7 @@ html {
   scroll-behavior: smooth;
 }
 body {
-  font-family: "Manrope", "Vazirmatn", system-ui, sans-serif;
+  font-family: "Manrope", system-ui, sans-serif;
   font-size: 14px;
   line-height: 1.5;
   background: var(--ink);
@@ -224,7 +224,7 @@ summary:focus-visible {
   text-transform: uppercase;
 }
 .page-heading h1 {
-  font-family: "Fraunces", "Vazirmatn", serif;
+  font-family: "Fraunces", serif;
   font-optical-sizing: auto;
   font-size: clamp(30px, 3.6vw, 40px);
   font-weight: 450;
@@ -375,9 +375,6 @@ summary:focus-visible {
   background: var(--ink-card);
   color: var(--text);
 }
-[dir="rtl"] .nav-chev svg {
-  transform: scaleX(-1);
-}
 .period-picker {
   display: flex;
   align-items: center;
@@ -394,10 +391,6 @@ summary:focus-visible {
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
-}
-[dir="rtl"] .period-picker select {
-  padding: 0 10px 0 30px !important;
-  background-position: left 10px center;
 }
 .period-picker select:focus {
   border: 0;
@@ -958,10 +951,6 @@ select {
   background-size: 16px;
   cursor: pointer;
 }
-[dir="rtl"] select {
-  background-position: left 12px center;
-  padding-inline: 13px 38px;
-}
 select option {
   background: var(--ink-card);
 }
@@ -1502,24 +1491,6 @@ input[type="checkbox"] {
   color: var(--rust-text);
 }
 
-/* ── RTL ───────────────────────────────────────────────────────────────────── */
-html[dir="rtl"] body,
-html[dir="rtl"] input,
-html[dir="rtl"] select,
-html[dir="rtl"] textarea,
-html[dir="rtl"] button {
-  font-family: "Vazirmatn", "Manrope", sans-serif;
-}
-html[dir="rtl"] :is(.eyebrow, .metric-label, .field-label, .modal-kicker, .ledger-table th, .budget-amount-row span) {
-  letter-spacing: 0;
-  text-transform: none;
-}
-html[dir="rtl"] .metric-value,
-html[dir="rtl"] .stream-amount {
-  direction: ltr;
-  unicode-bidi: isolate;
-}
-
 /* ── RESPONSIVE ────────────────────────────────────────────────────────────── */
 @media (max-width: 1000px) {
   .budget-grid {
@@ -1711,7 +1682,7 @@ html[dir="rtl"] .stream-amount {
   }
   .page-heading h1 {
     color: #000 !important;
-    font-family: Manrope, "Vazirmatn", system-ui, sans-serif;
+    font-family: Manrope, system-ui, sans-serif;
     font-size: 22pt !important;
     line-height: 1;
   }

@@ -1,4 +1,4 @@
-import { freshLedger, ledgerSummary, type FinanceState, type BudgetDefaults } from './finance-ledger'
+import { DEFAULT_CURRENCY, freshLedger, ledgerSummary, type FinanceState, type BudgetDefaults } from './finance-ledger'
 import { loadClassicScript } from './classic'
 
 export type Workbook = { SheetNames: string[]; Sheets: Record<string, Sheet> }
@@ -66,7 +66,7 @@ function categoryId(value:unknown) {
   return Object.hasOwn(IMPORT_CAT_MAP,key) ? IMPORT_CAT_MAP[key] : undefined
 }
 export const importPeriod = (sheet:string) => sheet.replace(/\s+Budget$/i,'').trim() || sheet
-export function foldSpreadsheet(rows:unknown[][], sheet:string, newId:()=>string,code='IRT',defaults:BudgetDefaults={}) {
+export function foldSpreadsheet(rows:unknown[][], sheet:string, newId:()=>string,code=DEFAULT_CURRENCY,defaults:BudgetDefaults={}) {
   const idx = rows.slice(0,25).findIndex(row => {
     const labels = row.map(lower)
     return labels.includes('id') && labels.some((label,index) => label==='name' && labels[index+1]==='total')
@@ -91,7 +91,7 @@ export function foldSpreadsheet(rows:unknown[][], sheet:string, newId:()=>string
   for (const row of rows.slice(idx+1)) {
     if (!Array.isArray(row)) continue
     const budget = row[budgetColumn], budgetValue = numeric(row[budgetColumn+1])
-    const unlimited = ['unlimited','∞','نامحدود','غير محدود'].includes(lower(row[budgetColumn+1]))
+    const unlimited = ['unlimited','∞'].includes(lower(row[budgetColumn+1]))
     const category = categoryId(budget)
     if (category && (unlimited || (Number.isFinite(budgetValue) && budgetValue>0))) {
       const entry = ensureCategory(category,budget)

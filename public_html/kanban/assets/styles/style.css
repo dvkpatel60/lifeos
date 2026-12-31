@@ -170,7 +170,7 @@ body {
 
 .board-title h1 {
   margin: 0;
-  font-family: Manrope, "Vazirmatn", system-ui, sans-serif;
+  font-family: Manrope, system-ui, sans-serif;
   font-weight: 400;
   font-size: clamp(26px, 4vw, 38px);
   color: var(--text);

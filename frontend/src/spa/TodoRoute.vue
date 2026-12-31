@@ -329,7 +329,7 @@ watch(()=>[current.value?.id,current.value?.title],()=>void nextTick(fitTitle))
 const lifetime=new AbortController()
 const scopedCss='@scope (.lifeos-spa-todo) {\n'+css.replace(/^@import[^;]*;[^\n]*\n/m,'')
   .replace('html, body {',':scope {').replace(':root',':scope')
-  .replace('[data-theme="light"]','html[data-theme="light"] :scope').replace('html[dir="rtl"]','html[dir="rtl"] :scope')
+  .replace('[data-theme="light"]','html[data-theme="light"] :scope')
   .replaceAll('.todo-sidebar-open',':scope.todo-sidebar-open')+'\n}'
 onMounted(async()=>{
   const style=document.createElement('style')

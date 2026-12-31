@@ -265,32 +265,19 @@ try {
   assert.deepEqual(mobile.errors,[],'mobile uncaught browser errors')
   await mobile.page.close()
 
-  locale='fa'
-  const rtl = await fixturePage({viewport:{width:390,height:844},isMobile:true,hasTouch:true})
-  await rtl.page.goto(base+'/#dashboard')
-  await rtl.page.locator('html[lang="fa"][dir="rtl"] #overview-planner').waitFor()
-  await column(rtl.page,0).getByText('Review the storefront',{exact:true}).waitFor()
-  assert.ok(await widthOverflow(rtl.page)<=1,'390px Persian viewport overflow')
-  await inbox(rtl.page).getByText('Reply to Mina',{exact:true}).waitFor()
-  const persianType = await rtl.page.evaluate(async () => {
-    const title = document.querySelector('.plan-heading h2')
-    const css = getComputedStyle(title)
-    const faces = await document.fonts.load('650 16px "Overview Vazirmatn"', 'Ø¨Ø±Ù†Ø§Ù…Ù‡')
-    return {
-      font:css.fontFamily, spacing:css.letterSpacing, loaded:faces.some(face=>face.status==='loaded'),
-      sidebarFont:getComputedStyle(document.querySelector('.os-nav')).fontFamily,
-    }
-  })
-  assert.match(persianType.font,/^"Overview Vazirmatn"/)
-  assert.ok(persianType.loaded,'Bundled Vazirmatn must load even with external resources blocked')
-  assert.equal(persianType.spacing,'normal')
-  assert.doesNotMatch(persianType.sidebarFont,/Overview Vazirmatn/)
-  await screenshots(rtl.page,'overview-mobile-fa')
-  assert.deepEqual(rtl.errors,[],'Persian mobile uncaught browser errors')
-  await rtl.page.setViewportSize({width:320,height:740})
-  assert.ok(await widthOverflow(rtl.page)<=1,'320px Persian viewport overflow')
-  await rtl.page.close()
-  report('English and Persian RTL Overview stay within a 390px mobile viewport with real records')
+  locale='fr'
+  const french = await fixturePage({viewport:{width:390,height:844},isMobile:true,hasTouch:true})
+  await french.page.goto(base+'/#dashboard')
+  await french.page.locator('html[lang="fr"][dir="ltr"] #overview-planner').waitFor()
+  await column(french.page,0).getByText('Review the storefront',{exact:true}).waitFor()
+  assert.ok(await widthOverflow(french.page)<=1,'390px French viewport overflow')
+  await inbox(french.page).getByText('Reply to Mina',{exact:true}).waitFor()
+  await screenshots(french.page,'overview-mobile-fr')
+  assert.deepEqual(french.errors,[],'French mobile uncaught browser errors')
+  await french.page.setViewportSize({width:320,height:740})
+  assert.ok(await widthOverflow(french.page)<=1,'320px French viewport overflow')
+  await french.page.close()
+  report('English and French Overview stay within a 390px mobile viewport with real records')
 
   for (const [key,fixture] of Object.entries(fixtures)) {
     assert.deepEqual(JSON.parse(data[key]),JSON.parse(fixture),`fixture planning records changed: ${key}`)

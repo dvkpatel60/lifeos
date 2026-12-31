@@ -17,13 +17,13 @@ test('Vue Overview owns grouped cards, keyboard search, finance range, and read-
   const stamp = Date.parse('2026-12-20T10:30:00Z')
   vi.stubGlobal('lifeOsDates',{
     day:() => '2026-12-20',clock:() => ({date:'2026-12-20',time:'10:30'}),
-    utcDate:(day:string) => new Date(day + 'T12:00:00Z'), calendar:() => 'gregory',
+    utcDate:(day:string) => new Date(day + 'T12:00:00Z'),
     wallTime:() => stamp,
   })
   const data = new Map([['edi_todos_v1',JSON.stringify({tasks:[
     {id:'first',title:'Research Vue',due:'2026-12-20'},
     {id:'overdue',title:'Overdue task',due:'2026-12-19'},
-    {id:'inbox',title:'كتاب'}
+    {id:'inbox',title:'Café'}
   ]})],['kanban_boards_v1',JSON.stringify({boards:[
     {id:'board',name:'Example',columns:[{name:'In progress',cards:[{id:'card',title:'Kanban fixture',dueDate:'2026-12-20',dueTime:'09:00'}]}]}
   ]})]])
@@ -54,9 +54,9 @@ test('Vue Overview owns grouped cards, keyboard search, finance range, and read-
   document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'/',bubbles:true}))
   expect(document.activeElement?.id).toBe('overview-search')
   const search = find<HTMLInputElement>('#overview-search')
-  search.value = 'کتاب'; search.dispatchEvent(new Event('input',{bubbles:true}))
+  search.value = 'CAFE\u0301'; search.dispatchEvent(new Event('input',{bubbles:true}))
   await vi.waitFor(() => expect(find('#overview-inbox-count').textContent).toBe('1'))
-  expect(find('#overview-inbox-list').textContent).toContain('كتاب')
+  expect(find('#overview-inbox-list').textContent).toContain('Café')
   expect(find('[data-record="todo:first"]')).toBeNull()
 
   click('#overview-next')

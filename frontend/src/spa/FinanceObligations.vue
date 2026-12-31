@@ -43,7 +43,7 @@ const actionForm=reactive({date:'',note:''})
 const errors=reactive({new:'',edit:'',pay:'',action:''})
 const rawPeriods=shallowRef<Record<string,FinanceState>>({})
 const decisions=shallowRef<Record<string,Decision>>({})
-const currency=ref(browser.lifeOsCurrency?.unit()??tr('Toman'))
+const currency=ref(browser.lifeOsCurrency?.unit()??'CAD')
 const repeat=formatter(tr,money)
 const format=(date:string,opts:Intl.DateTimeFormatOptions) => {
   const parsed=new Date(date+'T12:00:00Z')
@@ -139,7 +139,7 @@ function parse<T>(key:string):T|null { return JSON.parse(browser.appStorage.getI
 function readLedger() {
   rawPeriods.value=parse<Record<string,FinanceState>>(PERIODS_KEY)??{Current:parse<FinanceState>(LEGACY_KEY)??noEntries}
   decisions.value=parse<{decisions?:Record<string,Decision>}>(OBLIGATIONS_KEY)?.decisions??{}
-  currency.value=browser.lifeOsCurrency?.unit()??tr('Toman')
+  currency.value=browser.lifeOsCurrency?.unit()??'CAD'
 }
 function findDue(id:string){return occurrences.value.find(o=>o.id===id)||upcoming.value.find(o=>o.id===id)}
 async function refresh(){

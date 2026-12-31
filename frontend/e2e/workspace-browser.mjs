@@ -484,7 +484,7 @@ try {
     await ledger.getByRole('button',{name:'Save defaults for this currency'}).click()
     await ledger.getByRole('dialog').waitFor({state:'hidden'})
     await p.evaluate(() => window.appStorage.flush())
-    assert.equal(JSON.parse(state.get('daramd_budget_defaults_v1')).IRT[0].target,1000)
+    assert.equal(JSON.parse(state.get('daramd_budget_defaults_v1')).CAD[0].target,1000)
     report('Native Finance preserves linked history and manages Gregorian periods and currency defaults without rewriting historical records')
 
 
@@ -601,9 +601,9 @@ try {
     report('SPA: no Todo frame, alias + Back/Forward, retained draft, one save, kept Focus, stale write stops')
 
     const nativeMobile = await fixturePage({viewport:{width:390,height:844},isMobile:true,hasTouch:true})
-    language = 'fa'
+    language = 'fr'
     await nativeMobile.page.goto(base+'/#/dashboard')
-    await wait(() => document.documentElement.lang === 'fa' && document.documentElement.dir === 'rtl',null,nativeMobile.page)
+    await wait(() => document.documentElement.lang === 'fr' && document.documentElement.dir === 'ltr',null,nativeMobile.page)
     await nativeMobile.page.locator('.log-overview .log-actions button').click()
     await timeLogLayout(nativeMobile.page)
     // Use the real root theme hook to exercise the teleported dialog under both palettes.
@@ -614,16 +614,16 @@ try {
     await nativeMobile.page.locator('.mobile-menu-toggle').click()
     await nativeMobile.page.locator('#mobile-navigation a[href="#todo"]').click()
     await nativeMobile.page.locator('#mobile-navigation').waitFor({state:'hidden'})
-    await nativeMobile.page.locator('[data-lifeos-native-route="todo"] #quickTitle[placeholder="یک کار بنویسید… برای ذخیره اینتر بزنید"]').waitFor()
+    await nativeMobile.page.locator('[data-lifeos-native-route="todo"] #quickTitle[placeholder="Ajouter une tâche… appuyez sur Entrée pour enregistrer"]').waitFor()
     assert.equal(await nativeMobile.page.locator(frames).count(),0)
     await nativeMobile.page.setViewportSize({width:320,height:740})
     await wait(()=>document.documentElement.clientWidth===320,null,nativeMobile.page)
-    assert.equal(await nativeMobile.page.evaluate(()=>document.documentElement.scrollWidth),320,'Persian Todo keeps the viewport width with its list drawer closed')
+    assert.equal(await nativeMobile.page.evaluate(()=>document.documentElement.scrollWidth),320,'French Todo keeps the viewport width with its list drawer closed')
     await nativeMobile.page.locator('#sidebarOpen').click()
     await nativeMobile.page.locator('#todoSidebar[aria-modal="true"]').waitFor()
     await nativeMobile.page.keyboard.press('Escape')
     await nativeMobile.page.locator('#todoSidebar[inert]').waitFor({state:'attached'})
-    assert.equal(await nativeMobile.page.evaluate(()=>document.documentElement.scrollWidth),320,'Persian Todo keeps the viewport width after dismissing its list drawer')
+    assert.equal(await nativeMobile.page.evaluate(()=>document.documentElement.scrollWidth),320,'French Todo keeps the viewport width after dismissing its list drawer')
     assertNoErrors(nativeMobile.errors,'mobile native workspace')
     await nativeMobile.context.close()
     language = 'en'
@@ -639,7 +639,7 @@ try {
     const beforeLocale = languageWrites()
     await localePage.locator('.os-nav nav a[href="#settings"]').click()
     const languageSelect = localePage.locator('[data-lifeos-native-route="settings"] #language')
-    await languageSelect.selectOption('fa')
+    await languageSelect.selectOption('fr')
     await localePage.getByText('Finish or save your open edits before changing language.',{exact:true}).waitFor()
     assert.equal(languageWrites(),beforeLocale)
     assert.equal(await localePage.evaluate(() => performance.timeOrigin),localeIdentity)
@@ -647,8 +647,8 @@ try {
     assert.equal(await quick.inputValue(),'Unsubmitted locale fixture')
     await quick.fill('')
     await localePage.locator('.os-nav nav a[href="#settings"]').click()
-    await languageSelect.selectOption('fa')
-    await wait(old=>performance.timeOrigin!==old && document.documentElement.lang==='fa',localeIdentity,localePage)
+    await languageSelect.selectOption('fr')
+    await wait(old=>performance.timeOrigin!==old && document.documentElement.lang==='fr',localeIdentity,localePage)
     assert.equal(languageWrites(),beforeLocale+1)
     assertNoErrors(locale.errors,'locale reload guard')
     await locale.context.close()

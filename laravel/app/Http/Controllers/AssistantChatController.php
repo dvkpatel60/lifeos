@@ -60,7 +60,6 @@ final class AssistantChatController extends BrowserEndpoint
     {
         api_fields($body, ['message']);
         $text = api_text($body['message'] ?? '', 'message', 2000, true);
-        $fa = (bool) preg_match('/[\p{Arabic}]/u', $text);
         $session = $request->session();
         $session->forget(self::PENDING);
         $history = $session->get($this->historyKey($config), []);
@@ -81,22 +80,21 @@ final class AssistantChatController extends BrowserEndpoint
             $titles = array_column(array_filter($tasks, static fn (array $task): bool =>
                 empty($task['done']) && ($today === null || (!empty($task['due']) && $task['due'] <= $today))), 'title');
             return ['reply' => $today === null
-                ? $this->listReply($titles, $fa, 'Open tasks:', 'کارهای باز:', 'No open tasks.', 'کار بازی نداری.')
-                : $this->listReply($titles, $fa, 'Open tasks due today or earlier:', 'کارهای باز با موعد امروز یا قبل‌تر:',
-                    'No open tasks due today or earlier.', 'کار بازی با موعد امروز یا قبل‌تر نداری.')];
+                ? $this->listReply($titles, 'Open tasks:', 'No open tasks.')
+                : $this->listReply($titles, 'Open tasks due today or earlier:', 'No open tasks due today or earlier.')];
         }
         if ($action === 'goals') {
             $goals = goals_api($store, 'GET', null, [], $db);
             $items = array_map(static fn (array $goal): string => $goal['title'].' — '.($goal['progress']['percent'] ?? '—').'%',
                 array_filter($goals, static fn (array $goal): bool => $goal['effectiveStatus'] !== 'archived'));
-            return ['reply' => $this->listReply($items, $fa, 'Goals:', 'هدف‌ها:', 'No goals yet.', 'هنوز هدفی نداری.')];
+            return ['reply' => $this->listReply($items, 'Goals:', 'No goals yet.')];
         }
 
         if ($action === 'expense_categories') {
             $periods = finance_periods($store);
             $period = finance_active($store, $periods);
-            $unit = $store->raw('edi_currency_v1') ?: 'IRT';
-            return ['reply' => chat_expense_categories($periods[$period], $period, $unit, $fa)];
+            $unit = $store->raw('edi_currency_v1') ?: LIFE_OS_CURRENCY;
+            return ['reply' => chat_expense_categories($periods[$period], $period, $unit)];
         }
 
         if (in_array($action, ['add_expense', 'add_income', 'add_category'], true)) {
@@ -106,13 +104,13 @@ final class AssistantChatController extends BrowserEndpoint
             $ledger = $periods[$period] ?? null;
             foreach (['categories', 'expenses', 'incomes'] as $field) {
                 if (!is_array($ledger[$field] ?? null) || !array_is_list($ledger[$field])) {
-                    return ['reply' => $fa ? 'ابتدا دوره را در بخش مالی باز کن.' : 'Open an active period in Finance first.'];
+                    return ['reply' => 'Open an active period in Finance first.'];
                 }
             }
-            $unit = $store->raw('edi_currency_v1') ?: 'IRT';
-            $edit = chat_finance_item($ledger, $intent, $unit, $fa);
+            $unit = $store->raw('edi_currency_v1') ?: LIFE_OS_CURRENCY;
+            $edit = chat_finance_item($ledger, $intent, $unit);
             return $this->propose($request, $store, FINANCE_KEY, 'finance', $edit + compact('period', 'unit'),
-                $fa, $edit['label'].' · '.$period, $raw);
+                $edit['label'].' · '.$period, $raw);
         }
 
         $title = api_text($intent['title'] ?? '', 'title', 200, true);
@@ -130,52 +128,53 @@ final class AssistantChatController extends BrowserEndpoint
             if (!$create) {
                 $matches = array_values(array_filter($doc['notes'], fn ($note) =>
                     ($notepad || notes_visible($note, false, false)) && $this->normalize($note['title'] ?? '') === $this->normalize($title)));
-                if (count($matches) !== 1) return ['reply' => $fa ? 'عنوان دقیق و یکتای یادداشت را وارد کنید.' : 'Use the exact unique title of a visible note.'];
+                if (count($matches) !== 1) return ['reply' => 'Use the exact unique title of a visible note.'];
                 $target = $matches[0];
             }
             $fields = $create ? ['title'=>$title, 'body'=>$body] : ['body'=>$body];
             $record = $notepad ? notepad_validate($fields, $target ?? []) : notes_validate($fields, $target ?? [], $create);
-            $label = ($create ? ($fa ? 'ایجاد: ' : 'Create: ') : ($fa ? 'جایگزینی متن: ' : 'Replace body: ')).$record['title']."\n".$body;
-            return $this->propose($request, $store, $key, 'save_note', ['record'=>$record, 'create'=>$create], $fa, $label, $raw);
+            $label = ($create ? 'Create: ' : 'Replace body: ').$record['title']."\n".$body;
+            return $this->propose($request, $store, $key, 'save_note', ['record'=>$record, 'create'=>$create],
+                $label, $raw);
         }
         if (in_array($action, ['complete_habit', 'uncomplete_habit'], true)) {
             require_once dirname(__DIR__, 4).'/lib/habits.php';
             $matches = array_values(array_filter(habits_active($db), fn ($habit) => $this->normalize($habit['name']) === $this->normalize($title)));
-            if (count($matches) !== 1) return ['reply' => $fa ? 'نام دقیق و یکتای عادت فعال را وارد کنید.' : 'Use the exact unique name of an active habit.'];
+            if (count($matches) !== 1) return ['reply' => 'Use the exact unique name of an active habit.'];
             $date = api_date($intent['date'] ?? api_today(), 'date');
             if (!$date || $date > api_today()) throw new ApiException(422, 'validation_error', 'Select today or a past date.');
             $done = $action === 'complete_habit';
             $habit = $matches[0];
-            return $this->propose($request, $store, 'habit_completion', 'habit_completion', ['id'=>(int)$habit['id'], 'name'=>$habit['name'], 'date'=>$date, 'done'=>$done], $fa,
-                ($done ? ($fa ? 'ثبت عادت: ' : 'Complete habit: ') : ($fa ? 'لغو ثبت عادت: ' : 'Undo habit completion: ')).$habit['name'].' ('.$date.')');
+            return $this->propose($request, $store, 'habit_completion', 'habit_completion', ['id'=>(int)$habit['id'], 'name'=>$habit['name'], 'date'=>$date, 'done'=>$done],
+                ($done ? 'Complete habit: ' : 'Undo habit completion: ').$habit['name'].' ('.$date.')');
         }
         if ($action === 'create_goal') {
             $fields = ['title'=>$title];
             if (isset($intent['deadline'])) $fields['deadline'] = api_date($intent['deadline'], 'deadline');
             $goal = goals_validate($fields, [], true);
-            return $this->propose($request, $store, GOALS_KEY, 'create_goal', ['goal'=>$goal], $fa,
-                ($fa ? 'ایجاد هدف: ' : 'Create goal: ').$title.($goal['deadline'] ? ' ('.$goal['deadline'].')' : ''));
+            return $this->propose($request, $store, GOALS_KEY, 'create_goal', ['goal'=>$goal],
+                'Create goal: '.$title.($goal['deadline'] ? ' ('.$goal['deadline'].')' : ''));
         }
         if ($action === 'complete_todo') {
             $raw = $store->raw(self::TODOS);
             $tasks = $this->decode($raw, ['tasks'=>[]])['tasks'] ?? [];
             $matches = array_values(array_filter($tasks, fn ($task) => empty($task['done']) && $this->normalize($task['title'] ?? '') === $this->normalize($title)));
-            if (count($matches) !== 1) return ['reply' => $fa ? 'عنوان دقیق و یکتای کار باز را وارد کنید.' : 'Use the exact unique title of an open Todo task.'];
-            return $this->propose($request, $store, self::TODOS, 'complete_todo', ['id'=>$matches[0]['id']], $fa,
-                ($fa ? 'تکمیل کار: ' : 'Complete task: ').$matches[0]['title'], $raw);
+            if (count($matches) !== 1) return ['reply' => 'Use the exact unique title of an open Todo task.'];
+            return $this->propose($request, $store, self::TODOS, 'complete_todo', ['id'=>$matches[0]['id']],
+                'Complete task: '.$matches[0]['title'], $raw);
         }
         if ($action === 'add_task') {
             $notes = api_text($intent['notes'] ?? '', 'notes', 500);
             $due = api_date($intent['due'] ?? null, 'due');
             $priority = api_enum($intent['priority'] ?? 'none', 'priority', ['none','low','medium','high']);
             $details = ($due ? "\nDue: ".$due : '').($priority !== 'none' ? "\nPriority: ".$priority : '').($notes !== '' ? "\n".$notes : '');
-            return $this->propose($request, $store, self::TODOS, 'add_task', compact('title', 'notes', 'due', 'priority'), $fa,
-                ($fa ? "افزودن به ورودی کارها: «{$title}»" : "Add to Todo inbox: “{$title}”").$details);
+            return $this->propose($request, $store, self::TODOS, 'add_task', compact('title', 'notes', 'due', 'priority'),
+                "Add to Todo inbox: “{$title}”".$details);
         }
         if ($action === 'set_goal') {
             $percent = (float) $intent['percent'];
             if ($percent < 0 || $percent > 100) {
-                return ['reply' => $fa ? 'درصد باید بین صفر و صد باشه.' : 'Enter a percentage from 0 to 100.'];
+                return ['reply' => 'Enter a percentage from 0 to 100.'];
             }
             $raw = $store->raw(GOALS_KEY);
             $goals = $this->decode($raw, ['goals' => []])['goals'] ?? [];
@@ -183,36 +182,34 @@ final class AssistantChatController extends BrowserEndpoint
             $matches = array_values(array_filter($goals, fn (array $goal): bool =>
                 ($goal['status'] ?? '') !== 'archived' && $this->normalize((string) $goal['title']) === $name));
             if (count($matches) !== 1) {
-                return ['reply' => $fa ? 'با این نام یک هدف مشخص پیدا نکردم. نام دقیق یه هدف یکتا رو وارد کن.'
-                    : 'I could not find one unambiguous goal. Use its exact unique title.'];
+                return ['reply' => 'I could not find one unambiguous goal. Use its exact unique title.'];
             }
             $goal = $matches[0];
             $measures = goals_measures($goal);
             if (goals_progress_source($goal) !== 'measure' || count($measures) !== 1 || ($measures[0]['target'] ?? 0) <= 0) {
-                return ['reply' => $fa ? 'درصد مستقیم فقط برای هدفی با یک معیار عددی قابل تنظیمه.'
-                    : 'You can set a percentage directly only for a goal with one numeric measure.'];
+                return ['reply' => 'You can set a percentage directly only for a goal with one numeric measure.'];
             }
             if (($measures[0]['current'] ?? 0) == $measures[0]['target'] * ($percent / 100)) {
-                return ['reply' => $fa ? 'پیشرفت از قبل روی همین مقدار بود.' : 'The goal was already at that progress.'];
+                return ['reply' => 'The goal was already at that progress.'];
             }
             $title = $goal['title'];
             return $this->propose($request, $store, GOALS_KEY, 'set_goal_percent',
-                ['goal_id' => (string) $goal['id'], 'percent' => $percent], $fa,
-                $fa ? "تنظیم پیشرفت «{$title}» روی $percent درصد" : "Set “{$title}” to $percent%", $raw);
+                ['goal_id' => (string) $goal['id'], 'percent' => $percent],
+                "Set “{$title}” to $percent%", $raw);
         }
 
         throw new \AiException('The model gave an answer LifeOS could not use. Try again or choose another model.');
     }
 
-    private function propose(Request $request, StateStore $store, string $key, string $op, array $input, bool $fa, string $label, ?string $raw = null): array
+    private function propose(Request $request, StateStore $store, string $key, string $op, array $input, string $label, ?string $raw = null): array
     {
         $raw ??= $store->raw($key);
         $proposal = ['id' => api_uuid(), 'label' => $label, 'key' => $key];
         $request->session()->put(self::PENDING, $proposal + [
-            'account' => life_os_user_id(), 'operation' => $op, 'input' => $input, 'fa' => $fa,
+            'account' => life_os_user_id(), 'operation' => $op, 'input' => $input,
             'revision' => $raw === null ? null : hash('sha256', $raw), 'expires' => time() + 300,
         ]);
-        return ['reply' => $fa ? 'برای انجام این تغییر تأیید کن.' : 'Confirm to make this change.', 'proposal' => $proposal];
+        return ['reply' => 'Confirm to make this change.', 'proposal' => $proposal];
     }
 
     private function decision(Request $request, StateStore $store, \PDO $db, array $body): array
@@ -226,9 +223,8 @@ final class AssistantChatController extends BrowserEndpoint
             throw new ApiException(409, 'proposal_expired', 'This proposal expired or was already used. Ask again.');
         }
         $session->forget(self::PENDING);
-        $fa = $pending['fa'];
         if ($cancel) {
-            return ['reply' => $fa ? 'لغو شد. چیزی تغییر نکرد.' : 'Cancelled. Nothing changed.'];
+            return ['reply' => 'Cancelled. Nothing changed.'];
         }
         if ($pending['operation'] === 'habit_completion' && $pending['key'] === 'habit_completion') {
             if (!array_key_exists('revision', $body) || $body['revision'] !== null) throw new ApiException(409, 'proposal_stale', 'Ask again.');
@@ -237,7 +233,7 @@ final class AssistantChatController extends BrowserEndpoint
             $matches = array_filter(habits_active($db), fn ($habit) => (int)$habit['id'] === $input['id'] && $habit['name'] === $input['name']);
             if (count($matches) !== 1) throw new ApiException(409, 'proposal_stale', 'Habit changed. Ask again.');
             habits_set_completion($db, $input['id'], $input['date'], $input['done']);
-            return ['reply'=>$fa ? 'وضعیت عادت ذخیره شد.' : 'Habit completion saved.', 'habitChanged'=>true];
+            return ['reply'=>'Habit completion saved.', 'habitChanged'=>true];
         }
 
         $previous = $pending['revision'];
@@ -253,18 +249,18 @@ final class AssistantChatController extends BrowserEndpoint
         $input = $pending['input'];
         if ($pending['operation'] === 'finance' && $key === FINANCE_KEY) {
             $doc = $this->decode($raw, []);
-            if (finance_active($store, $doc) !== $input['period'] || ($store->raw('edi_currency_v1') ?: 'IRT') !== $input['unit']) {
+            if (finance_active($store, $doc) !== $input['period'] || ($store->raw('edi_currency_v1') ?: LIFE_OS_CURRENCY) !== $input['unit']) {
                 throw new ApiException(409, 'proposal_stale', 'The period or currency changed. Ask again.');
             }
             $doc[$input['period']][$input['collection']][] = $input['item'];
-            $reply = $fa ? 'در بخش مالی ذخیره شد.' : 'Saved in Finance.';
+            $reply = 'Saved in Finance.';
         } elseif ($pending['operation'] === 'add_task' && $key === self::TODOS) {
             $doc = $this->decode($raw, ['tasks' => [], 'lists' => []]);
             $now = api_now();
             $doc['tasks'][] = ['id' => api_uuid(), 'title' => $input['title'], 'notes' => $input['notes'] ?? '', 'due' => $input['due'] ?? null,
                 'priority' => $input['priority'] ?? 'none', 'listId' => null, 'done' => false, 'subtasks' => [], 'createdAt' => $now,
                 'updatedAt' => $now, 'completedAt' => null];
-            $reply = $fa ? 'به ورودی کارها اضافه شد.' : 'Added to your Todo inbox.';
+            $reply = 'Added to your Todo inbox.';
         } elseif ($pending['operation'] === 'complete_todo' && $key === self::TODOS) {
             $doc = $this->decode($raw, ['tasks'=>[], 'lists'=>[]]);
             $found = false;
@@ -277,11 +273,11 @@ final class AssistantChatController extends BrowserEndpoint
             }
             unset($task);
             if (!$found) throw new ApiException(409, 'proposal_stale', 'Task changed. Ask again.');
-            $reply = $fa ? 'کار تکمیل شد.' : 'Task completed.';
+            $reply = 'Task completed.';
         } elseif ($pending['operation'] === 'create_goal' && $key === GOALS_KEY) {
             $doc = $this->decode($raw, ['goals'=>[]]);
             $doc['goals'][] = $input['goal'];
-            $reply = $fa ? 'هدف ایجاد شد.' : 'Goal created.';
+            $reply = 'Goal created.';
         } elseif ($pending['operation'] === 'save_note' && in_array($key, ['edi_notes_v1','edi_notepad_v1'], true)) {
             require_once dirname(__DIR__, 4).'/lib/notepad.php';
             $doc = $this->decode($raw, ['notes'=>[]]);
@@ -308,7 +304,7 @@ final class AssistantChatController extends BrowserEndpoint
                 if (!$found) throw new ApiException(409, 'proposal_stale', 'Note changed. Ask again.');
             }
             if ($key === 'edi_notepad_v1' && strlen(json_encode($doc, JSON_THROW_ON_ERROR)) > 1900000) throw new ApiException(422, 'limit_reached', 'Notepad storage limit reached.');
-            $reply = $fa ? 'یادداشت ذخیره شد.' : 'Note saved.';
+            $reply = 'Note saved.';
         } elseif ($pending['operation'] === 'set_goal_percent' && $key === GOALS_KEY) {
             $doc = $this->decode($raw, ['goals' => []]);
             $found = false;
@@ -318,7 +314,7 @@ final class AssistantChatController extends BrowserEndpoint
                 $current = $measure['target'] * ($input['percent'] / 100);
                 if (($measure['current'] ?? 0) == $current) {
                     return [
-                        'reply' => $fa ? 'پیشرفت از قبل روی همین مقدار بود.' : 'The goal was already at that progress.',
+                        'reply' => 'The goal was already at that progress.',
                         'changed' => ['key' => $key, 'value' => $raw, 'revision' => $previous],
                     ];
                 }
@@ -335,7 +331,7 @@ final class AssistantChatController extends BrowserEndpoint
             }
             unset($goal);
             if (!$found) throw new ApiException(409, 'proposal_stale', 'The goal changed. Ask again.');
-            $reply = $fa ? 'پیشرفت هدف به‌روز شد.' : 'Goal progress updated.';
+            $reply = 'Goal progress updated.';
         } else {
             throw new ApiException(409, 'proposal_invalid', 'This proposal is no longer available.');
         }
@@ -363,17 +359,13 @@ final class AssistantChatController extends BrowserEndpoint
 
     private function normalize(string $text): string
     {
-        $text = strtr($text, array_combine(
-            preg_split('//u', '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩يىك٪٫‌', -1, PREG_SPLIT_NO_EMPTY),
-            preg_split('//u', '01234567890123456789ییک%. ', -1, PREG_SPLIT_NO_EMPTY),
-        ));
         return mb_strtolower(trim(preg_replace('/\s+/u', ' ', $text)), 'UTF-8');
     }
 
-    private function listReply(array $items, bool $fa, string $enHeading, string $faHeading, string $enEmpty, string $faEmpty): string
+    private function listReply(array $items, string $heading, string $empty): string
     {
-        if (!$items) return $fa ? $faEmpty : $enEmpty;
-        return ($fa ? $faHeading : $enHeading)."\n• ".implode("\n• ", array_slice($items, 0, 10))
-            .(count($items) > 10 ? ($fa ? "\n… موارد بیشتری هست." : "\n… and more.") : '');
+        if (!$items) return $empty;
+        return $heading."\n• ".implode("\n• ", array_slice($items, 0, 10))
+            .(count($items) > 10 ? "\n… and more." : '');
     }
 }

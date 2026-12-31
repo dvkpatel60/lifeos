@@ -20,7 +20,7 @@ export function mountOverviewPlanner({ openItem }) {
   const doc = key => {
     try { return JSON.parse(appStorage.getItem(key) || '{}') || {}; } catch { return {}; }
   };
-  const pretty = (key, options) => date(dates.utcDate(key), { timeZone: 'UTC', calendar: dates.calendar(), ...options });
+  const pretty = (key, options) => date(dates.utcDate(key), { timeZone: 'UTC', ...options });
   const buttonTitle = item => t('Open {item}', { item: item.title });
   const children = (outlet, nodes) => render(h(Fragment, null, nodes), outlet);
 
@@ -136,7 +136,7 @@ export function mountOverviewPlanner({ openItem }) {
     });
     children(daysOutlet, [rail, ...columns]);
     const short = { month: 'short', day: 'numeric' };
-    const rangeFormatter = new Intl.DateTimeFormat(locale(), { ...short, year: 'numeric', calendar: dates.calendar(), timeZone: 'UTC' });
+    const rangeFormatter = new Intl.DateTimeFormat(locale(), { ...short, year: 'numeric', timeZone: 'UTC' });
     const displayed = typeof rangeFormatter.formatRange === 'function'
       ? rangeFormatter.formatRange(dates.utcDate(first), dates.utcDate(last))
       : pretty(first, short) + ' – ' + pretty(last, { ...short, year: 'numeric' });

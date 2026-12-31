@@ -5,6 +5,8 @@ declare(strict_types=1);
 const FINANCE_KEY = 'daramd_periods_v1';
 const FINANCE_LEGACY_KEY = 'daramd_v1';
 const FINANCE_BUDGET_DEFAULTS_KEY = 'daramd_budget_defaults_v1';
+/** Used until a currency is chosen in Settings; public_html/assets/currency.js lists it first. */
+const LIFE_OS_CURRENCY = 'CAD';
 
 /** Validate the account's currency-keyed category templates, not transaction data. */
 function finance_budget_defaults_valid(string $raw): bool
@@ -30,28 +32,25 @@ function finance_budget_defaults_valid(string $raw): bool
 
 function finance_default_for_store(StateStore $store): array
 {
-    $currency = $store->raw('edi_currency_v1') ?? 'IRT';
-    if (!preg_match('/^[A-Z]{3}$/D', $currency)) $currency = 'IRT';
+    $currency = $store->raw('edi_currency_v1') ?? LIFE_OS_CURRENCY;
+    if (!preg_match('/^[A-Z]{3}$/D', $currency)) $currency = LIFE_OS_CURRENCY;
     $raw = $store->raw(FINANCE_BUDGET_DEFAULTS_KEY);
     $templates = $raw !== null && finance_budget_defaults_valid($raw) ? json_decode($raw, true) : [];
     return finance_default($currency, $templates[$currency] ?? null);
 }
 
-function finance_default(string $currency = 'IRT', ?array $template = null): array
+function finance_default(string $currency = LIFE_OS_CURRENCY, ?array $template = null): array
 {
     // Same defaults as the browser; used only when no finance state exists yet.
     $labels = [
-        ['food', '🛒 Food & Drinks', 6000000], ['family', '👨‍👩‍👧 Family', 5000000],
-        ['housing', '🏗️ Housing & Construction', 5000000], ['work', '💼 Work & Growth', 2000000],
-        ['project', '💻 Project Expenses', 5000000], ['saving', '💰 Saving & Investment', 2227196],
-        ['transport', '🚗 Transportation', 500000], ['loans', '🏦 Loans & Debts', 5000000],
-        ['bills', '📡 Bills, Internet, VPN', 1000000], ['clothing', '👕 Clothing', 1000000],
-        ['charity', '🕌 Charity & Donation', 500000], ['health', '💊 Health & Beauty', 500000],
+        ['food', '🛒 Food & Drinks'], ['family', '👨‍👩‍👧 Family'],
+        ['housing', '🏗️ Housing & Construction'], ['work', '💼 Work & Growth'],
+        ['project', '💻 Project Expenses'], ['saving', '💰 Saving & Investment'],
+        ['transport', '🚗 Transportation'], ['loans', '🏦 Loans & Debts'],
+        ['bills', '📡 Bills, Internet, VPN'], ['clothing', '👕 Clothing'],
+        ['charity', '🤝 Charity & Donation'], ['health', '💊 Health & Beauty'],
     ];
-    $categories = $template ?? array_map(static function ($row) use ($currency) {
-        return ['id' => $row[0], 'label' => $row[1], 'target' => $currency === 'IRT' ? $row[2] : 0]
-            + ($currency === 'IRT' ? [] : ['unlimited' => true]);
-    }, $labels);
+    $categories = $template ?? array_map(static fn ($row) => ['id' => $row[0], 'label' => $row[1], 'target' => 0, 'unlimited' => true], $labels);
     return ['incomes' => [], 'expenses' => [], 'categories' => $categories, 'budgetCurrency' => $currency];
 }
 

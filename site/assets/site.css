@@ -1,4 +1,4 @@
-/* Shared by the English (/) and Persian (/fa/) landing pages. Uses logical properties so both directions work. */
+/* Shared by the English (/) and French (/fr/) landing pages. */
 :root {
   --bg: #05070a;
   --bg-2: #0a0f17;
@@ -234,7 +234,6 @@ footer a:hover { color: var(--text); }
 /* Language switch: visible at every width, beside the GitHub button. */
 .lang-btn { padding: 8px 14px; border: 1px solid var(--line-strong); border-radius: 999px; text-decoration: none; font-size: 14px; font-weight: 500; color: var(--muted); transition: border-color .15s, color .15s; }
 .lang-btn:hover { border-color: var(--subtle); color: var(--text); }
-.lang-btn[lang="fa"] { font-family: 'Vazirmatn', var(--sans); }
 @media (max-width: 960px) { .nav .wrap { gap: 12px; } }
 
 /* FAQ */

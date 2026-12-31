@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
 const source = readFileSync(new URL('../public_html/assets/currency.js', import.meta.url), 'utf8');
-test('UYU is selectable and live labels never mislabel unknown ISO codes as Toman', () => {
+test('UYU is selectable and live labels never mislabel unknown ISO codes as the default', () => {
   let value = null;
   let onChange;
   const label = {textContent:''};
@@ -12,7 +12,7 @@ test('UYU is selectable and live labels never mislabel unknown ISO codes as Toma
   const document = {readyState:'complete', querySelectorAll:()=>[label]};
   runInNewContext(source, {window, document, addEventListener:(name, fn) => {if (name === 'app-storage-change') onChange = fn;}});
   const currency = window.lifeOsCurrency;
-  assert.equal(currency.unit(), 'Toman');
+  assert.equal(currency.unit(), 'CAD');
   value = 'UYU';
   onChange();
   assert.equal(currency.current().name, 'Uruguayan peso');
@@ -22,5 +22,5 @@ test('UYU is selectable and live labels never mislabel unknown ISO codes as Toma
   assert.equal(label.textContent, 'XTS');
   value = '<invalid>';
   onChange();
-  assert.equal(label.textContent, 'Toman');
+  assert.equal(label.textContent, 'CAD');
 });

@@ -30,7 +30,7 @@ const ARROW_DOWN = '<svg class="darr" viewBox="0 0 12 12" aria-hidden="true"><pa
 
 const workspaceDay = window.lifeOsDates.day;
 const workspaceDayOfWeek = () => window.lifeOsI18n.date(new Date(), { timeZone: window.lifeOsDates.timezone(), weekday: 'long' });
-const workspaceLongDate = () => window.lifeOsI18n.date(new Date(), { timeZone: window.lifeOsDates.timezone(), month: 'long', day: 'numeric', year: 'numeric', calendar: window.lifeOsDates.calendar() });
+const workspaceLongDate = () => window.lifeOsI18n.date(new Date(), { timeZone: window.lifeOsDates.timezone(), month: 'long', day: 'numeric', year: 'numeric' });
 const workspaceHour = () => Number(window.lifeOsDates.clock().time.slice(0, 2));
 
 function addDaysISO(key, delta) {
@@ -597,7 +597,7 @@ function renderFinance() {
   if (ui) {
     const {h, render, Fragment} = ui;
     render(h(Fragment, null, [
-      h('div', {class:'fin-row'}, [h('strong', {class:'fin-balance'}, [number(balance), h('span', null, window.lifeOsCurrency?.unit() ?? 'Toman')])]),
+      h('div', {class:'fin-row'}, [h('strong', {class:'fin-balance'}, [number(balance), h('span', null, window.lifeOsCurrency?.unit() ?? 'CAD')])]),
       h('div', {class:'fin-sub'}, [
         h('span', {class:'fin-pill in'}, t('+{amount} in', {amount:number(income)})),
         h('span', {class:'fin-pill out'}, t('−{amount} out', {amount:number(spent)})),
@@ -621,7 +621,7 @@ function renderFinance() {
     return;
   }
   wrap.innerHTML = `
-    <div class="fin-row"><strong class="fin-balance">${number(balance)}<span>${esc(window.lifeOsCurrency?.unit() ?? 'Toman')}</span></strong></div>
+    <div class="fin-row"><strong class="fin-balance">${number(balance)}<span>${esc(window.lifeOsCurrency?.unit() ?? 'CAD')}</span></strong></div>
     <div class="fin-sub"><span class="fin-pill in">${esc(t('+{amount} in', { amount: number(income) }))}</span><span class="fin-pill out">${esc(t('−{amount} out', { amount: number(spent) }))}</span></div>
     <div class="fin-cats">${top.map(({ category, amount }) => {
       const unlimited = category.unlimited === true;

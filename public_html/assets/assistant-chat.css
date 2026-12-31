@@ -37,7 +37,6 @@
 .ac-input{flex:1;min-width:0;box-sizing:border-box;height:43px;resize:none;font:inherit;font-size:16px;line-height:21px;padding:10px;border:1px solid var(--border);
   border-radius:12px;background:var(--surface-2);color:var(--text)}
 .ac-input::placeholder{color:var(--text-secondary)}
-[dir="rtl"] .ac-input:placeholder-shown{text-align:right}
 .ac-send{width:43px;height:43px;border-radius:12px}
 .ac-dialog button:disabled{opacity:.5;cursor:default}
 .ac-status-row{margin-block-start:5px;align-items:center;justify-content:space-between}

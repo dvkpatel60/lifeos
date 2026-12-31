@@ -56,7 +56,6 @@ final class FinanceAnalysisController extends BrowserEndpoint
                 return $this->failure(413, 'too_large', 'Summary too large.');
             }
             $language = match ($body['language'] ?? '') {
-                'fa' => 'Persian',
                 'fr' => 'French',
                 default => 'English',
             };

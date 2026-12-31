@@ -19,7 +19,7 @@ const copy=computed(()=>({
   income:props.draft.id?'':'Record money received. Reusing a name updates that stream.',
   expense:props.draft.id?'':'Record what you paid, when, and where it belongs in the budget.',
   category:props.draft.id?'Change its name, icon, or monthly limit. Existing expenses stay attached.':'Give this category a name, an optional icon and a monthly limit.',
-  period:props.draft.id?'Rename this period without changing its records.':props.draft.calendar==='persian'?'Enter a Persian month as YYYY/MM (for example 1405/08).':'Enter a Gregorian month as YYYY/MM (for example 2026/12).',settings:'',
+  period:props.draft.id?'Rename this period without changing its records.':'Enter a month as YYYY/MM (for example 2026/12).',settings:'',
   import:props.draft.sheets.length?'Choose a sheet with categories, income sources, and transactions.':'Upload your finance workbook. Sheets matching the Budget structure (category totals, income sources, and a transaction list) will be parsed automatically.',
 })[props.draft.kind])
 const submitLabel=computed(()=>props.draft.id ? 'Save changes' : ({income:'Save income',expense:'Add expense',category:'Add category',period:'Create period…',settings:'Save',import:'Save'})[props.draft.kind])

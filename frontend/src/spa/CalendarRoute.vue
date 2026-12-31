@@ -25,7 +25,6 @@ const browser = window as unknown as {
     monthStart(date: Date): Date
     shiftMonth(date: Date, n: number): Date
     utcDate(key: string): Date
-    calendar(): string
     timezone(): string
     wallTime(date: string, time: string): number
   }
@@ -37,7 +36,7 @@ const { t, number, digits } = browser.lifeOsI18n
 const miniWeekdays = document.documentElement.lang === 'fr'
   ? ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'] : ['S','M','T','W','T','F','S']
 const dates = browser.lifeOsDates
-const displayDate = (date: Date, options: Intl.DateTimeFormatOptions) => browser.lifeOsI18n.date(date, {...options, calendar:dates.calendar(), timeZone:'UTC'})
+const displayDate = (date: Date, options: Intl.DateTimeFormatOptions) => browser.lifeOsI18n.date(date, {...options, timeZone:'UTC'})
 const { clock, iso, addDays, calendarDay, monthStart, shiftMonth } = dates
 const financeId = '__financial_commitments__'
 const key = 'kanban_boards_v1'
@@ -161,7 +160,7 @@ function tick() { today.value = clock().date; now.value = Date.now() }
 function updateVisibleData() {
   if (!ready || gone || !props.active) return
   try {
-    const nextPreference = dates.timezone() + '/' + dates.calendar()
+    const nextPreference = dates.timezone()
     tick()
     if (preference !== nextPreference) {
       preference = nextPreference; selectedDay.value = today.value
@@ -175,7 +174,7 @@ function mapOccurrence(o: Occurrence): Event {
   const credit = o.direction === 'credit'
   return {id:o.id,source:'finance',boardId:financeId,boardName:t('Finance'),
     columnName:t(o.paymentIssue ? 'Needs reconciliation' : o.status === 'rejected' ? (credit?'Late':'Deferred') : o.status === 'paid' ? (credit?'Received':'Paid') : (credit?'To receive':'To pay')),
-    title:`${t(credit?'Receive':'Pay')} · ${o.title}${o.count>1?' · '+number(o.index+1)+'/'+number(o.count):''} · ${number(o.amount)} ${browser.lifeOsCurrency?.unit()??t('Toman')}`,
+    title:`${t(credit?'Receive':'Pay')} · ${o.title}${o.count>1?' · '+number(o.index+1)+'/'+number(o.count):''} · ${number(o.amount)} ${browser.lifeOsCurrency?.unit()??'CAD'}`,
     date:o.date,time:'',completed:o.status==='paid',color:credit?'#39e6ad':'#f3c969'}
 }
 async function refresh() {

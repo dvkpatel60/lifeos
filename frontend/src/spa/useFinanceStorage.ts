@@ -1,24 +1,21 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { budgetTemplate, currencyCode, financeKeys as K, financeMonth, findPeriod, freshLedger, newPeriod, parseFinancePeriods, readBudgetDefaults, readCanonicalPeriods, uniquePeriodName, type FinanceCalendar, type FinancePeriods, type FinanceState } from './finance-ledger'
+import { DEFAULT_CURRENCY, budgetTemplate, currencyCode, financeKeys as K, financeMonth, findPeriod, freshLedger, newPeriod, parseFinancePeriods, readBudgetDefaults, readCanonicalPeriods, uniquePeriodName, type FinancePeriods, type FinanceState } from './finance-ledger'
 
 type Revision = string | null
 type Store = { getItem(key:string):string|null; getRevision(key:string):Revision; writeChecked(key:string,value:string,revision:Revision):Promise<Revision>; sync():Promise<void> }
 type Input = { value:string|null; revision:Revision }
-export type FinanceStamp = { canonical: Input; legacy: Input; obligations: Input; defaults:Input; calendar:FinanceCalendar; currency:string; period:string }
+export type FinanceStamp = { canonical: Input; legacy: Input; obligations: Input; defaults:Input; currency:string; period:string }
 export type FinanceStorage = ReturnType<typeof useFinanceStorage>
 const same = (a: Input,b: Input) => a.value===b.value && a.revision===b.revision
 function storeAPI() { return (window as unknown as { appStorage:Store }).appStorage }
 export function workspaceFinanceTimezone() {
   return (window as unknown as {lifeOsDates:{timezone:()=>string}}).lifeOsDates.timezone()
 }
-export function workspaceFinanceCalendar():FinanceCalendar {
-  return storeAPI().getItem('edi_calendar_v1')==='jalali'?'persian':'gregorian'
-}
 export function workspaceFinanceCurrency() {
   return currencyCode(storeAPI().getItem('edi_currency_v1'))
 }
 export function workspaceFinanceMonth() {
-  return financeMonth(workspaceFinanceCalendar(),workspaceFinanceTimezone())
+  return financeMonth(workspaceFinanceTimezone())
 }
 export function financeToday() {
   return new Intl.DateTimeFormat('en-CA',{timeZone:workspaceFinanceTimezone(), year:'numeric',month:'2-digit', day:'2-digit'}).format(new Date())
@@ -37,9 +34,9 @@ export function useFinanceStorage(active:() => boolean, publish:(result:{allPeri
   const read = (key:string):Input => ({value:store.getItem(key),revision:store.getRevision(key)})
   const readDefaults = () => readBudgetDefaults(read(K.defaults).value)
   const fresh = () => freshLedger(workspaceFinanceCurrency(),readDefaults())
-  const stamp = (period=selected):FinanceStamp => ({ canonical:read(K.periods), legacy:read(K.legacy), obligations:read(K.obligations), defaults:read(K.defaults), calendar:workspaceFinanceCalendar(),currency:workspaceFinanceCurrency(), period })
+  const stamp = (period=selected):FinanceStamp => ({ canonical:read(K.periods), legacy:read(K.legacy), obligations:read(K.obligations), defaults:read(K.defaults), currency:workspaceFinanceCurrency(), period })
   function publishCurrent() {
-    const currency = (window as unknown as {lifeOsCurrency?:{unit():string}}).lifeOsCurrency?.unit() ?? 'Toman'
+    const currency = (window as unknown as {lifeOsCurrency?:{unit():string}}).lifeOsCurrency?.unit() ?? DEFAULT_CURRENCY
     publish({allPeriods:periods,state:periods[selected] ?? fresh(),period:selected,periods:Object.keys(periods),currency})
   }
   function adopt() {
@@ -82,7 +79,7 @@ export function useFinanceStorage(active:() => boolean, publish:(result:{allPeri
       await store.sync()
       if (life.signal.aborted) return false
       const current = stamp(base.period)
-      if (!same(current.canonical, base.canonical) || !same(current.defaults,base.defaults) || current.calendar!==base.calendar || current.currency!==base.currency) throw conflict()
+      if (!same(current.canonical, base.canonical) || !same(current.defaults,base.defaults) || current.currency!==base.currency) throw conflict()
       if (protectObligations && !same(current.obligations, base.obligations)) throw conflict()
 
       const defaults=readBudgetDefaults(current.defaults.value)

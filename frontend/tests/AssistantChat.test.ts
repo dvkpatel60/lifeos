@@ -4,7 +4,7 @@ import AssistantChat from '../src/AssistantChat.vue'
 import { ChatResponseError, type Chat, type Proposal } from '../src/chat-api'
 
 let wrapper: VueWrapper
-const proposal: Proposal = { id: '1', key: 'edi_todos_v1', label: '<b>تماس با علی</b>' }
+const proposal: Proposal = { id: '1', key: 'edi_todos_v1', label: '<b>Call Zoë</b>' }
 beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
   Object.defineProperties(HTMLDialogElement.prototype, {
@@ -64,16 +64,16 @@ describe('assistant component', () => {
   })
 
   it('cancels the proposal and exposes localized controls', async () => {
-    const decide = vi.fn(async () => 'لغو شد')
-    const w = setup({message: vi.fn(async () => ({reply: 'تأیید؟', proposal})), decide},
-      text => text === 'Open LifeOS chat' ? 'باز کردن گفت‌وگو' : text)
-    expect(w.get('.ac-launch').attributes('aria-label')).toBe('باز کردن گفت‌وگو')
-    await send(w,'ثبت تسک: تماس با علی')
+    const decide = vi.fn(async () => 'Cancelled')
+    const w = setup({message: vi.fn(async () => ({reply: 'Confirm?', proposal})), decide},
+      text => text === 'Open LifeOS chat' ? 'Ouvrir la discussion' : text)
+    expect(w.get('.ac-launch').attributes('aria-label')).toBe('Ouvrir la discussion')
+    await send(w,'Add task: Call Zoë')
     expect(w.get('.ac-input').attributes('dir')).toBe('auto')
     await w.get('.ac-cancel').trigger('click')
     await flushPromises()
     expect(decide).toHaveBeenCalledExactlyOnceWith(false, proposal)
-    expect(w.get('.ac-transcript').text()).toContain('لغو شد')
+    expect(w.get('.ac-transcript').text()).toContain('Cancelled')
   })
 
   it.each([new Error('lost response'), new ChatResponseError('Already changed',409)])(
@@ -94,13 +94,13 @@ describe('assistant component', () => {
     const message = vi.fn(async () => ({reply: 'Ok', proposal: null}))
     const w = setup({message, decide: vi.fn()})
     const input = w.get('.ac-input')
-    await input.setValue('کارهای من')
+    await input.setValue('My tasks')
     await input.trigger('keydown', {key: 'Enter', isComposing:true})
     await input.trigger('keydown', {key: 'Enter', shiftKey:true})
     expect(message).not.toHaveBeenCalled()
     await input.trigger('keydown', {key: 'Enter'})
     await flushPromises()
-    expect(message).toHaveBeenCalledExactlyOnceWith('کارهای من')
+    expect(message).toHaveBeenCalledExactlyOnceWith('My tasks')
   })
 })
 

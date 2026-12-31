@@ -2,8 +2,7 @@ import { legacyPeriodMonth, categoryName, type Category, type FinanceState } fro
 
 export function periodYear(name:string, state:FinanceState) {
   if (state.calendarPeriod?.year) return String(state.calendarPeriod.year)
-  const normalized = name.replace(/[۰-۹٠-٩]/g, digit => String(digit.charCodeAt(0) & 15))
-  return normalized.match(/(?:^|\D)((?:13|14|19|20)\d{2})(?!\d)/)?.[1]
+  return name.match(/(?:^|\D)((?:19|20)\d{2})(?!\d)/)?.[1]
 }
 
 // Periods can reuse category IDs for different labels, especially imported sheets.
@@ -30,9 +29,7 @@ export function combinePeriods(states:FinanceState[]):FinanceState {
 type Period = {name:string;state:FinanceState}
 function monthIndex({name,state}:Period) {
   const calendar=state.calendarPeriod??legacyPeriodMonth(name)
-  // Persian months start around the twentieth of the corresponding
-  // Gregorian month; order mixed calendars in civil chronology.
-  if(calendar)return calendar.calendar==='persian'?(calendar.year+621)*12+calendar.month+2+0.65:calendar.year*12+calendar.month
+  if(calendar)return calendar.year*12+calendar.month
 }
 
 export function incomeTrend(all:Period[],selected:Period[]) {

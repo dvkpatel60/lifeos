@@ -17,7 +17,7 @@ test('Vue owns Habittify dialogs, drafts, category and habit writes, and both ch
     t: (value:string, tokens:Record<string,string> = {}) => value.replace(/\{(.*?)\}/g, (original,key) => tokens[key] ?? original),
     number:String, digits:String, date:(d:Date, o:Intl.DateTimeFormatOptions) => d.toLocaleDateString('en',o), dir:() => 'ltr'
   })
-  vi.stubGlobal('lifeOsDates', { localDate:() => new Date(2026,11,20), timezone:() => 'Asia/Tehran' })
+  vi.stubGlobal('lifeOsDates', { localDate:() => new Date(2026,11,20), timezone:() => 'America/Toronto' })
   vi.stubGlobal('appStorage', { getItem:(key:string) => values[key], csrfToken:async () => 'habit-fixture-token' })
   vi.stubGlobal('appStorageReady', Promise.resolve())
   const habits = [{id:17,name:'Read a page',category:'',created_at:'2026-12-18'}]
@@ -107,24 +107,20 @@ test('Vue owns Habittify dialogs, drafts, category and habit writes, and both ch
   await vi.waitFor(() => expect(find('#monthName').textContent).toBe('November 2026'))
   click('#todayBtn')
   await vi.waitFor(() => expect(find('#monthName').textContent).toBe('December 2026'))
-  values.edi_calendar_v1 = 'jalali'; window.dispatchEvent(new Event('app-storage-change'))
-  await vi.waitFor(() => expect(find('#monthName').textContent).toBe('Azar 1405'))
 })
 
 test.each([
-  [undefined, '21 March 2026', '2026-03-21'],
-  ['invalid', '21 March 2026', '2026-03-21'],
-  ['gregorian', '29 February 2024', '2024-02-29'],
-  ['jalali', '1 Farvardin 1405', '2026-03-21'],
-])('renders saved calendar %s with the original ISO check-in date', async (calendar, label, iso) => {
+  ['21 March 2026', '2026-03-21'],
+  ['29 February 2024', '2024-02-29'],
+])('renders %s with the original ISO check-in date', async (label, iso) => {
   const localDate = () => new Date(iso + 'T12:00:00')
-  vi.stubGlobal('lifeOsDates', {localDate, timezone: () => 'Asia/Tehran'})
+  vi.stubGlobal('lifeOsDates', {localDate, timezone: () => 'America/Toronto'})
   vi.stubGlobal('lifeOsI18n', {
     t: (key:string, args:Record<string,string> = {}) => key.replace(/\{(\w+)\}/g, (_, k) => args[k] ?? k),
     number: String, digits: String, date: String, dir: () => 'ltr',
   })
   vi.stubGlobal('appStorageReady', Promise.resolve())
-  vi.stubGlobal('appStorage', {getItem: (key:string) => key === 'edi_calendar_v1' ? calendar : null})
+  vi.stubGlobal('appStorage', {getItem: () => null})
   vi.stubGlobal('fetch', async () => ({
     ok: true, json: async () => ({habits:[{id:1, name:'Read', created_at:'2020-01-01'}], categories:[], logs:{}}),
   }))
@@ -138,7 +134,7 @@ test.each([
   expect(host.querySelector('[data-date="' + iso + '"]')?.getAttribute('title')).toBe(label)
   host.querySelector<HTMLButtonElement>('#prevMonth')!.click()
   await tick()
-  const start = calendar === 'jalali' ? '2026-02-20' : iso === '2024-02-29' ? '2024-01-01' : '2026-02-01'
+  const start = iso === '2024-02-29' ? '2024-01-01' : '2026-02-01'
   expect(dates()[0].getAttribute('data-date')).toBe(start)
   host.querySelector<HTMLButtonElement>('#nextMonth')!.click()
   await tick()

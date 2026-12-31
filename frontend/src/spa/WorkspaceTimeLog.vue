@@ -6,7 +6,7 @@ interface Entry{id:string;title:string;category:string|null;task_id?:string|null
 interface LogState{timezone:string;categories:{id:string;label:string}[];active:Entry|null;entries:Entry[]}
 interface Day{key:string;rows:Entry[];categories:Map<string,number>}
 interface Task{id:string;title:string;done?:boolean}
-interface Dates{timezone():string;calendar():string;iso(v:Date):string;addDays(v:Date,n:number):Date;utcDate(v:string):Date;wallTime(day:string,time:string,zone:string):number}
+interface Dates{timezone():string;iso(v:Date):string;addDays(v:Date,n:number):Date;utcDate(v:string):Date;wallTime(day:string,time:string,zone:string):number}
 const browser=window as unknown as Window & {lifeOsDates:Dates;lifeOsI18n?:{t(key:string,values?:Record<string,string|number>):string;number(value:number,options?:Intl.NumberFormatOptions):string;date(date:Date,options:Intl.DateTimeFormatOptions):string};appStorage:{csrfToken():Promise<string>;getItem(key:string):string|null}}
 const t=(key:string,values?:Record<string,string|number>)=>browser.lifeOsI18n?.t(key,values)??key
 const n=(value:number,options?:Intl.NumberFormatOptions)=>browser.lifeOsI18n?.number(value,options)??new Intl.NumberFormat(undefined,options).format(value)
@@ -41,11 +41,9 @@ const selected=computed(()=>report.value.find(day=>day.key===selectedKey.value)?
 const dayTotal=(day:Day)=>[...day.categories.values()].reduce((sum,value)=>sum+value,0)
 const maxTime=computed(()=>Math.max(1,...report.value.map(dayTotal)))
 const dayLabel=(day:Day,weekdayOnly=false)=>date(browser.lifeOsDates.utcDate(day.key),{
-  weekday:'short',...(!weekdayOnly && {month:'short',day:'numeric'}),timeZone:'UTC',calendar:browser.lifeOsDates.calendar()
+  weekday:'short',...(!weekdayOnly && {month:'short',day:'numeric'}),timeZone:'UTC'
 })
-const weekText=(day:Day)=>document.documentElement.lang==='fa'
-  ? date(browser.lifeOsDates.utcDate(day.key),{day:'numeric',timeZone:'UTC',calendar:browser.lifeOsDates.calendar()})
-  : dayLabel(day,true)
+const weekText=(day:Day)=>dayLabel(day,true)
 const icons={
   clock:'M12 7v5l3 2 M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0',
   close:'M6 6l12 12M6 18L18 6',

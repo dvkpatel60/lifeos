@@ -36,7 +36,7 @@ it('renders Vue ledger snapshots as text and invokes the exact edit action for k
   document.body.append(root)
   app.mount(root)
   unmount=()=>app.unmount()
-  ledger.publish({state,period:'Current',periods:['Current','Archive'],currency:'Toman'})
+  ledger.publish({state,period:'Current',periods:['Current','Archive'],currency:'CAD'})
   await nextTick()
   expect(root.querySelector('#metricBalance')?.textContent).toBe('−55')
   expect(root.querySelector('#incomeList')?.textContent).toContain('<img> Fine')
@@ -55,7 +55,7 @@ it('renders Vue ledger snapshots as text and invokes the exact edit action for k
   period.value='Archive'
   period.dispatchEvent(new Event('change'))
   expect(selectFinancePeriod).toHaveBeenCalledWith('Archive')
-  ledger.publish({state:{...state, expenses:[]}, period:'Archive',periods:['Current','Archive'],currency:'Toman'})
+  ledger.publish({state:{...state, expenses:[]}, period:'Archive',periods:['Current','Archive'],currency:'CAD'})
   await nextTick()
   expect(root.querySelector('#metricBalance')?.textContent).toBe('200')
   expect(period.value).toBe('Archive')
@@ -72,7 +72,7 @@ it('prints analysis without an AI request and resets for empty periods', async (
   document.body.append(root)
   app.mount(root)
   unmount=()=>app.unmount()
-  ledger.publish({state,period:'Current',periods:['Current'],currency:'Toman'})
+  ledger.publish({state,period:'Current',periods:['Current'],currency:'CAD'})
   await nextTick()
   root.querySelector<HTMLButtonElement>('.finance-tabs button:last-child')!.click()
   await nextTick()
@@ -84,12 +84,12 @@ it('prints analysis without an AI request and resets for empty periods', async (
   report.querySelectorAll<HTMLElement>('.fa-key')[1].focus()
   await nextTick()
   expect(report.querySelectorAll('circle')[1].getAttribute('stroke-width')).toBe('20')
-  expect(report.textContent).toContain('Rent · 90 Toman')
-  expect(report.querySelector('.fa-row .fa-tip')?.textContent).toContain('40 Toman')
+  expect(report.textContent).toContain('Rent · 90 CAD')
+  expect(report.querySelector('.fa-row .fa-tip')?.textContent).toContain('40 CAD')
   expect(root.querySelector<HTMLElement>('.ledger-content')!.style.display).toBe('none')
   report.querySelector('button')!.click()
   expect(printLedger).toHaveBeenCalledOnce()
-  ledger.publish({state:{expenses:[],categories:[],incomes:[]},period:'Empty',periods:['Empty'],currency:'Toman'})
+  ledger.publish({state:{expenses:[],categories:[],incomes:[]},period:'Empty',periods:['Empty'],currency:'CAD'})
   await nextTick()
   expect(report.textContent).toContain('Add income or expenses')
   expect(fetch).not.toHaveBeenCalled()
@@ -103,7 +103,7 @@ it('discovers models and sends only summary data on explicit generation', async 
   const responses=[empty,{models:[{id:'example/chat',name:'Example'}]},{...empty,provider:'openai_compatible',model:'example/chat',baseUrl:'https://example.org/v1',hasKey:true,connections:[{id:1,active:true,provider:'openai_compatible',model:'example/chat',baseUrl:'https://example.org/v1',hasKey:true}]},{text:'Example highlight'},empty]
   const fetch=vi.fn(async (_url:string,_init:RequestInit)=>({ok:true,json:async()=>responses.shift()}))
   vi.stubGlobal('fetch',fetch)
-  const snapshot={state,period:'Current',periods:['Current'],currency:'Toman'}
+  const snapshot={state,period:'Current',periods:['Current'],currency:'CAD'}
   const wrapper=mount(Analysis,{props:{snapshot,summary:ledgerSummary(state),t:(s:string)=>s,number:String}})
   unmount=()=>wrapper.unmount()
   async function click(label:string){
@@ -139,13 +139,13 @@ it('discovers models and sends only summary data on explicit generation', async 
   expect(wrapper.text()).not.toContain('Generate suggestions')
 })
 
-it('starts with all periods, selects a Persian year and excludes individual periods without moving the ledger', async () => {
+it('starts with all periods, selects a year and excludes individual periods without moving the ledger', async () => {
   vi.stubGlobal('lifeOsI18n',{t:(s:string)=>s,number:String,date:()=> 'Jan'})
   const {mount}=await import('@vue/test-utils')
   const ledger=createFinanceLedger()
-  const other={...state,calendarPeriod:{calendar:'persian' as const,year:1404,month:2}}
-  const allPeriods={'فروردین ۱۴۰۴':state,Imported:other,'1403/12':state,Archive:state}
-  ledger.publish({state,allPeriods,period:'Archive',periods:Object.keys(allPeriods),currency:'Toman'})
+  const other={...state,calendarPeriod:{calendar:'gregorian' as const,year:2025,month:2}}
+  const allPeriods={'April 2025':state,Imported:other,'2024/12':state,Archive:state}
+  ledger.publish({state,allPeriods,period:'Archive',periods:Object.keys(allPeriods),currency:'CAD'})
   const view=mount(FinanceView,{global:{provide:{[financeLedgerKey as symbol]:ledger}}})
   unmount=()=>view.unmount()
   await view.get('.finance-tabs button:last-child').trigger('click')
@@ -156,10 +156,10 @@ it('starts with all periods, selects a Persian year and excludes individual peri
   expect(view.get('.analysis-periods summary').text()).toContain('All periods')
   picker.open=true
   const buttons=view.findAll('.analysis-periods button')
-  await buttons.find(b=>b.text()==='1404')!.trigger('click')
+  await buttons.find(b=>b.text()==='2025')!.trigger('click')
   expect(view.get('#metricSpent').text()).toBe('510')
   expect(view.get('.analysis-periods summary').text()).toContain('2 / 4')
-  expect(view.get('.fa-report h2').text()).toContain('فروردین ۱۴۰۴ · Imported')
+  expect(view.get('.fa-report h2').text()).toContain('April 2025 · Imported')
   await view.findAll('.analysis-periods input')[0].setValue(false)
   expect(view.get('#metricSpent').text()).toBe('255')
   await buttons.at(-1)!.trigger('click')
@@ -178,10 +178,10 @@ it('keeps unlimited amounts independent when category budgets change between per
   expect(state.categories[0].target).toBe(125)
 })
 
-it('compares Persian months in calendar order, including one-period selection and zero income',async()=>{
+it('compares months in calendar order, including one-period selection and zero income',async()=>{
   const {incomeTrend}=await import('../src/spa/finance-analysis')
   const period=(name:string,amount:number)=>({name,state:{...state,incomes:[{name:'Salary',id:'i',amount}]}})
-  const months=[period('آذر ۱۴۰۵',90),period('مهر 1405',100),period('آبان 1405',120),period('1405/06',0)]
+  const months=[period('December 2026',90),period('October 2026',100),period('November 2026',120),period('2026/09',0)]
   expect(incomeTrend(months,months)?.percent).toBe(-25)
   expect(incomeTrend(months,[months[2]])?.percent).toBe(20)
   expect(incomeTrend(months,[months[1]])?.percent).toBeNull()

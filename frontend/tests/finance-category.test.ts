@@ -2,14 +2,14 @@ import { mount } from '@vue/test-utils'
 import { expect, it } from 'vitest'
 import FinanceCategoryPicker from '../src/spa/FinanceCategoryPicker.vue'
 
-it.each([['fru', 'Fruit'], ['كتاب', 'کتاب']])('selects %s by keyboard without mutating budget data', async (query, expected) => {
-  const cards = ['Fruit','Rent','کتاب'].map(name => ({
+it.each([['fru', 'Fruit'], ['CAFE\u0301', 'Café']])('selects %s by keyboard without mutating budget data', async (query, expected) => {
+  const cards = ['Fruit','Rent','Café'].map(name => ({
     name, icon:'cart', remaining:125, unlimited:false, over:false,
     category:{id:name, label:name, target:200},
   }))
   const before = structuredClone(cards)
   const picker = mount(FinanceCategoryPicker, {
-    attachTo:document.body, props:{cards, currency:'Toman', id:'expense', modelValue:'Rent'},
+    attachTo:document.body, props:{cards, currency:'CAD', id:'expense', modelValue:'Rent'},
   })
   try {
     const trigger = picker.get('#expense-trigger')

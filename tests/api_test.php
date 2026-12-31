@@ -160,7 +160,7 @@ check($gbp['budget_total'] === 0 && $gbp['categories'][0]['target'] === 0 && $gb
 request('POST', 'finance/expenses', ['category_id'=>'food','amount'=>12,'description'=>'Fixture']);
 check($store->get(FINANCE_KEY,[])['Current']['budgetCurrency'] === 'GBP', 'API initializes GBP ledger with currency tag');
 $historical = $store->raw(FINANCE_KEY);
-$store->compareAndSwap('edi_currency_v1', 'IRT', hash('sha256','GBP'));
+$store->compareAndSwap('edi_currency_v1', 'USD', hash('sha256','GBP'));
 check($store->raw(FINANCE_KEY) === $historical && request('GET','finance')['expense_total'] === 12, 'currency change does not convert or overwrite existing records');
 $GLOBALS['life_os_request_user_id'] = 98;
 $store->compareAndSwap('edi_currency_v1', 'EUR', null);
@@ -228,13 +228,12 @@ try {
     $fixture = new DateTimeImmutable('2027-07-01T03:30:00Z');
     check(api_today($fixture) === '2027-06-30', 'operator timezone resolves the prior Gregorian day');
     $dateNow = request('GET', 'dashboard');
-    check($dateNow['timezone'] === 'America/New_York' && $dateNow['calendar'] === 'gregorian', 'dashboard reports configured defaults');
+    check($dateNow['timezone'] === 'America/New_York', 'dashboard reports configured defaults');
     check(life_os_date_preference_valid(LIFE_OS_TIMEZONE_KEY, 'UTC') && life_os_date_preference_valid(LIFE_OS_TIMEZONE_KEY, 'system'), 'valid timezone and inherit preference');
-    check(!life_os_date_preference_valid(LIFE_OS_TIMEZONE_KEY, '+03:30') && !life_os_date_preference_valid(LIFE_OS_CALENDAR_KEY, 'invalid'), 'invalid date preferences rejected');
-    $calendarRevision = $store->compareAndSwap(LIFE_OS_CALENDAR_KEY, 'jalali', null);
+    check(!life_os_date_preference_valid(LIFE_OS_TIMEZONE_KEY, '+03:30'), 'invalid timezone rejected');
     $tzRevision = $store->compareAndSwap(LIFE_OS_TIMEZONE_KEY, 'Pacific/Kiritimati', null);
     $dateNow = request('GET', 'dashboard');
-    check($dateNow['timezone'] === 'Pacific/Kiritimati' && $dateNow['calendar'] === 'jalali', 'authenticated dashboard exposes overrides');
+    check($dateNow['timezone'] === 'Pacific/Kiritimati', 'authenticated dashboard exposes overrides');
     $store->compareAndSwap(LIFE_OS_TIMEZONE_KEY, 'America/New_York', $tzRevision);
     $initialDueToday = life_os_with_workspace_dates($store, fn () => api_dashboard($store, $db, $fixture))['tasks']['due_today'];
     request('POST', 'tasks', ['source' => 'kanban', 'board_id' => 'board', 'column_id' => 'todo', 'title' => 'Midnight fixture', 'due_date' => '2027-06-30']);
@@ -243,10 +242,9 @@ try {
     request('POST', 'habits/1/complete');
     check($db->query('SELECT log_date FROM habit_logs')->fetchColumn() === request('GET', 'dashboard')['today'], 'implicit habit date uses dashboard day');
     $GLOBALS['life_os_request_user_id'] = 2;
-    check(life_os_workspace_dates($store) === ['timezone' => 'America/New_York', 'calendar' => 'gregorian'], 'another account does not inherit override');
+    check(life_os_workspace_dates($store) === ['timezone' => 'America/New_York'], 'another account does not inherit override');
     unset($GLOBALS['life_os_request_user_id']);
-    check(life_os_effective_dates()['calendar'] === 'gregorian', 'request scope restored');
-    $store->compareAndSwap(LIFE_OS_CALENDAR_KEY, 'gregorian', $calendarRevision);
+    check(life_os_effective_dates()['timezone'] === 'America/New_York', 'request scope restored');
     $store->compareAndSwap(LIFE_OS_TIMEZONE_KEY, 'system', hash('sha256','America/New_York'));
     check(request('GET', 'dashboard')['timezone'] === 'America/New_York', 'inherit restores operator timezone');
 } finally {

@@ -111,8 +111,8 @@ const cursor = computed(() => {
   return t('Ln {line}, Col {column}',{line:number(lines.length), column:number(Array.from(lines.at(-1) ?? '').length+1)})
 })
 function historyDate(value:string) {
-  const dates = (window as Window & {lifeOsDates?: {timezone():string; calendar():string}}).lifeOsDates
-  return new Intl.DateTimeFormat(i18n?.locale('en-GB'),{dateStyle:'medium', timeStyle:'medium', timeZone:dates?.timezone(), calendar:dates?.calendar()}).format(new Date(value))
+  const dates = (window as Window & {lifeOsDates?: {timezone():string}}).lifeOsDates
+  return new Intl.DateTimeFormat(i18n?.locale('en-GB'),{dateStyle:'medium', timeStyle:'medium', timeZone:dates?.timezone()}).format(new Date(value))
 }
 function setSidebar(open:boolean, remember = false) {
   sidebar.value = open

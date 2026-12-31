@@ -1,6 +1,6 @@
 import type { JSONContent } from '@tiptap/core'
 
-export const FONTS = ['Arial','Georgia','Times New Roman','Verdana','Courier New','Tahoma','Inter','Vazirmatn','system-ui'] as const
+export const FONTS = ['Arial','Georgia','Times New Roman','Verdana','Courier New','Tahoma','Inter','system-ui'] as const
 export const SIZES = [8,9,10,11,12,14,16,18,20,24,28,32,36,48,60,72].map(n=>n+'pt')
 const MAX_IMAGE = 256 * 1024
 const MAX_DIMENSION = 1600

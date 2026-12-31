@@ -31,7 +31,7 @@ function setup(data:Record<string,string>={}) {
     calendarDay:(date:Date)=>date.getUTCDate(),
     monthStart:(date:Date)=>new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),1,12)),
     shiftMonth:(date:Date,n:number)=>new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+n,1,12)),
-    calendar:()=> 'gregory',timezone:()=> 'UTC',wallTime:(date:string,time:string)=>Date.parse(date+'T'+time+':00Z'),
+    timezone:()=> 'UTC',wallTime:(date:string,time:string)=>Date.parse(date+'T'+time+':00Z'),
   })
   HTMLDialogElement.prototype.showModal=function(){this.open=true}
   HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new Event('close'))}

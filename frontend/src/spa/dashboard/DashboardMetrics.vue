@@ -19,7 +19,7 @@ const pct=(v:number)=>t('{value}%',{value:number(Math.round(v))})
 const width=(v:number)=>clamp(v)+'%'
 const options={weekday:'short',timeZone:'UTC'} as const
 const weekday=(key:string)=>i18n?.date?.(new Date(key+'T12:00:00Z'),options)??new Intl.DateTimeFormat(locale,options).format(new Date(key+'T12:00:00Z'))
-const unit=()=>((window as Window & {lifeOsCurrency?:{unit():string}}).lifeOsCurrency?.unit()??'Toman')
+const unit=()=>((window as Window & {lifeOsCurrency?:{unit():string}}).lifeOsCurrency?.unit()??'CAD')
 const circumference=2*Math.PI*52
 const scoreCopy=computed(()=>{
   const {score,todayMin,todayPct}=m.value

@@ -11,22 +11,21 @@ function workspace(defaultZone, values = {}) {
   runInNewContext(source, {window, Intl, Date});
   return window.lifeOsDates;
 }
-test('midnight fixture follows workspace timezone, not the browser or Tehran', () => {
+test('midnight fixture follows workspace timezone, not the browser', () => {
   const defaults = workspace('America/New_York');
   assert.equal(defaults.clock(fixture).date, '2027-06-30');
   assert.equal(defaults.clock(fixture).time, '23:30');
-  assert.equal(workspace('America/New_York',{edi_timezone_v1:'Asia/Tehran'}).clock(fixture).date, '2027-07-01');
+  assert.equal(workspace('America/New_York',{edi_timezone_v1:'Asia/Tokyo'}).clock(fixture).date, '2027-07-01');
   assert.equal(workspace('America/New_York',{edi_timezone_v1:'system'}).timezone(), 'America/New_York');
 });
-test('Gregorian and Jalali month navigation leaves the date key unchanged', () => {
+test('month navigation leaves the date key unchanged and ignores a removed calendar preference', () => {
   const calendar = workspace('America/New_York',{edi_calendar_v1:'jalali'});
   const selected = calendar.utcDate('2027-06-30');
-  assert.equal(calendar.calendar(), 'persian');
-  assert.equal(calendar.iso(calendar.monthStart(selected)), '2027-06-22');
-  assert.equal(calendar.calendarDay(selected), 9);
-  assert.equal(calendar.iso(calendar.shiftMonth(selected, 1)), '2027-07-23');
-  assert.equal(calendar.iso(calendar.shiftMonth(selected, -1)), '2027-05-22');
-  assert.equal(calendar.iso(calendar.monthStart(selected, 'gregory')), '2027-06-01');
+  assert.equal(calendar.calendarDay(selected), 30);
+  assert.equal(calendar.iso(calendar.monthStart(selected)), '2027-06-01');
+  assert.equal(calendar.iso(calendar.shiftMonth(selected, 1)), '2027-07-01');
+  assert.equal(calendar.iso(calendar.shiftMonth(selected, -1)), '2027-05-01');
+  assert.equal(calendar.iso(calendar.shiftMonth(calendar.utcDate('2027-01-31'), 1)), '2027-02-01');
   assert.equal(calendar.iso(selected), '2027-06-30');
 });
 test('timed reminders use workspace local time, including DST gaps and overlaps', () => {

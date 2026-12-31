@@ -1,7 +1,6 @@
 // Civil dates are ISO day keys. Formatting a stored day does not re-zone it.
 (() => {
   const timezoneKey = 'edi_timezone_v1';
-  const calendarKey = 'edi_calendar_v1';
   const formatters = new Map();
   function formatter(zone) {
     if (!formatters.has(zone)) {
@@ -18,7 +17,6 @@
     const saved = window.appStorage?.getItem(timezoneKey);
     return saved && saved !== 'system' ? saved : defaultTimezone();
   };
-  const calendar = () => window.appStorage?.getItem(calendarKey) === 'jalali' ? 'persian' : 'gregory';
   const parts = (date, zone = timezone()) => Object.fromEntries(
     formatter(zone).formatToParts(date).filter(p => p.type !== 'literal').map(p => [p.type, p.value]),
   );
@@ -31,15 +29,10 @@
   const utcDate = key => new Date(key + 'T12:00:00Z');
   const iso = date => date.toISOString().slice(0, 10);
   const addDays = (date, delta) => new Date(date.getTime() + delta * 86400000);
-  const persianDay = new Intl.DateTimeFormat('en-GB', {
-    calendar: 'persian', numberingSystem: 'latn', timeZone: 'UTC', day: 'numeric',
-  });
-  const calendarDay = (date, mode = calendar()) => mode === 'persian'
-    ? Number(persianDay.formatToParts(date).find(p => p.type === 'day').value)
-    : date.getUTCDate();
-  const monthStart = (date, mode = calendar()) => addDays(date, 1 - calendarDay(date, mode));
-  // From a first day, +32 is in the next month in either calendar.
-  const shiftMonth = (date, delta, mode = calendar()) => monthStart(addDays(monthStart(date, mode), delta < 0 ? -1 : 32), mode);
+  const calendarDay = date => date.getUTCDate();
+  const monthStart = date => addDays(date, 1 - calendarDay(date));
+  // From a first day, +32 is always in the next month.
+  const shiftMonth = (date, delta) => monthStart(addDays(monthStart(date), delta < 0 ? -1 : 32));
   // Interpret a scheduled wall time in the workspace zone rather than the device zone.
   // Choose the earlier occurrence in a DST overlap and the later instant in a gap.
   function wallTime(key, time, zone = timezone()) {
@@ -56,5 +49,5 @@
       return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}` === `${key}T${time}`;
     }) ?? candidates.at(-1);
   }
-  window.lifeOsDates = {timezoneKey, calendarKey, defaultTimezone, timezone, calendar, clock, day, localDate, utcDate, iso, addDays, calendarDay, monthStart, shiftMonth, wallTime};
+  window.lifeOsDates = {timezoneKey, defaultTimezone, timezone, clock, day, localDate, utcDate, iso, addDays, calendarDay, monthStart, shiftMonth, wallTime};
 })();

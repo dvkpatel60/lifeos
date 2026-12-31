@@ -8,7 +8,7 @@ const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }, 'Use a real ISO date (YYYY-MM-DD).');
 const priority = z.enum(['low', 'medium', 'high']);
-const money = z.number().finite().positive().max(1e15).describe('Amount in the display currency chosen in Settings (default Toman), matching the finance UI. Never converted.');
+const money = z.number().finite().positive().max(1e15).describe('Amount in the display currency chosen in Settings (default CAD), matching the finance UI. Never converted.');
 const measure = z.object({ id: id.optional(), metric: z.string().trim().min(1).max(120), target: z.number().min(0).max(1e15).nullable().optional(), current: z.number().min(0).max(1e15).nullable().optional(), unit: z.string().max(20).optional() }).strict();
 const goalTask = z.object({ id: id.optional(), title: z.string().trim().min(1).max(500), done: z.boolean().optional(), due_date: date.nullable().optional(), priority: priority.optional() }).strict();
 const goalFields = { progressSource: z.enum(["checklist", "measure", "habit"]).optional(), habitProgress: z.object({habitId: id, habitName: z.string().max(200).optional(), targetDays: z.number().int().positive()}).strict().nullable().optional(), title, specific: z.string().max(20000).optional(), category: z.string().max(200).optional(), relevant: z.string().max(20000).optional(), priority: priority.optional(), deadline: date.nullable().optional(), startDate: date.nullable().optional(), notes: z.string().max(20000).optional(), status: z.enum(['active', 'archived']).optional(), measures: z.array(measure).max(100).optional(), tasks: z.array(goalTask).max(500).optional() };

@@ -1,16 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { jalaliFromDate, normalizeMonth, getMonthDays } from '../public_html/habittify/static/calendar-math.mjs';
+import { normalizeMonth, toISODate } from '../public_html/habittify/static/calendar-math.mjs';
 
-test('Nowruz starts a 31-day month with Gregorian log keys', () => {
-  assert.deepEqual(jalaliFromDate(new Date(2026, 2, 21)), {jy:1405, jm:1, jd:1});
-  const days = getMonthDays(1405, 1);
-  assert.equal(days.length, 31);
-  assert.equal(days[0].iso, '2026-03-21');
-  assert.equal(days.at(-1).iso, '2026-04-20');
+test('log keys are zero-padded local dates', () => {
+  assert.equal(toISODate(new Date(2026, 2, 1)), '2026-03-01');
+  assert.equal(toISODate(new Date(2026, 11, 31)), '2026-12-31');
 });
 
 test('month navigation crosses the year boundary in both directions', () => {
-  assert.deepEqual(normalizeMonth(1404, 13), {jy:1405, jm:1});
-  assert.deepEqual(normalizeMonth(2026, 0), {jy:2025, jm:12});
+  assert.deepEqual(normalizeMonth(2026, 13), {y:2027, m:1});
+  assert.deepEqual(normalizeMonth(2026, 0), {y:2025, m:12});
 });

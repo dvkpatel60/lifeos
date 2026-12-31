@@ -74,7 +74,7 @@ function notepad_rich_marks(mixed $marks): void
                 break;
             case 'textStyle':
                 notepad_rich_fields($attrs, ['fontFamily','fontSize']);
-                if (isset($attrs->fontFamily) && !in_array($attrs->fontFamily, ['Arial','Georgia','Times New Roman','Verdana','Courier New','Tahoma','Inter','Vazirmatn','system-ui'], true)) notepad_rich_invalid();
+                if (isset($attrs->fontFamily) && !in_array($attrs->fontFamily, ['Arial','Georgia','Times New Roman','Verdana','Courier New','Tahoma','Inter','system-ui'], true)) notepad_rich_invalid();
                 if (isset($attrs->fontSize) && !in_array($attrs->fontSize, ['8pt','9pt','10pt','11pt','12pt','14pt','16pt','18pt','20pt','24pt','28pt','32pt','36pt','48pt','60pt','72pt'], true)) notepad_rich_invalid();
                 break;
             default:
