@@ -11,7 +11,7 @@ require_once dirname(__DIR__) . '/db.php';
 require_once dirname(__DIR__) . '/lib/mail.php';
 
 $db = life_os_db();
-$users = $db->query("SELECT m.user_id FROM mail_accounts m JOIN app_users u ON u.id = m.user_id WHERE u.active = 1 AND m.ai_provider <> '' AND m.ai_model <> ''")->fetchAll(PDO::FETCH_COLUMN);
+$users = $db->query("SELECT m.user_id FROM mail_accounts m JOIN app_users u ON u.id = m.user_id JOIN ai_connections c ON c.user_id = m.user_id AND c.active = 1 WHERE u.active = 1")->fetchAll(PDO::FETCH_COLUMN);
 $failed = 0;
 foreach ($users as $userId) {
     $GLOBALS['life_os_request_user_id'] = (int) $userId;

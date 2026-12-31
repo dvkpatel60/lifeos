@@ -273,7 +273,7 @@ await configureChat(auth);
 const aiSettings = async session => (await request('/finance-analysis.php',{session})).data;
 const savedAi = await aiSettings('owner');
 assert.deepEqual([savedAi.provider,savedAi.model,savedAi.baseUrl,savedAi.hasKey],['openai_compatible','test/chat','https://example.org/v1',true]);
-assert.deepEqual(Object.keys(savedAi).sort(),['baseUrl','csrf','hasKey','model','provider','providers']);
+assert.deepEqual(Object.keys(savedAi).sort(),['baseUrl','connections','csrf','hasKey','model','provider','providers']);
 accounts.returning = new Map();
 const visit = await login('returning', owner, secret);
 assert.equal((await aiSettings('returning')).model,'test/chat');
@@ -294,6 +294,16 @@ for (const change of [{provider:'openai'},{provider:'openai_compatible',baseUrl:
 await request('/finance-analysis.php',{...auth,csrf:null,method:'POST',want:403,body:{action:'clear'}});
 assert.equal((await aiSettings('owner')).baseUrl,'https://example.org/v1');
 await configureChat(memberAi);
+// Several providers can be connected; only their owner can switch or remove them.
+const aiAction = (body, options = {}) => request('/finance-analysis.php',{...auth,method:'POST',body,...options});
+const routerId = savedAi.connections[0].id;
+const added = (await aiAction({action:'save',provider:'anthropic',model:'claude-fixture',key:'fixture-two'})).data;
+assert.deepEqual(added.connections.map(c=>[c.provider,c.active]),[['openai_compatible',false],['anthropic',true]]);
+assert.doesNotMatch(JSON.stringify(added),/fixture-two|v1:/);
+await aiAction({action:'use',id:routerId},{...memberAi,want:404});
+await aiAction({action:'remove',id:routerId},{...memberAi,want:404});
+assert.equal((await aiAction({action:'use',id:routerId})).data.model,'test/chat');
+assert.equal((await aiAction({action:'remove',id:added.connections[1].id})).data.connections.length,1);
 const originalTodos = (await request('/state.php',auth)).data;
 const todoProposal = (await chat('message',{message:'ثبت تسک: تماس با علی'})).data.proposal;
 assert.equal(todoProposal.key,'edi_todos_v1');

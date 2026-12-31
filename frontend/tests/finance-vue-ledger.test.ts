@@ -100,7 +100,7 @@ it('discovers models and sends only summary data on explicit generation', async 
   const {default:Analysis}=await import('../src/spa/FinanceAnalysis.vue')
   const providers=[{id:'openai',name:'OpenAI'},{id:'openai_compatible',name:'Compatible'}]
   const empty={csrf:'test',provider:'',model:'',baseUrl:'',hasKey:false,providers}
-  const responses=[empty,{models:[{id:'example/chat'}]},{...empty,provider:'openai_compatible',model:'example/chat',baseUrl:'https://example.org/v1',hasKey:true},{text:'Example highlight'},empty]
+  const responses=[empty,{models:[{id:'example/chat',name:'Example'}]},{...empty,provider:'openai_compatible',model:'example/chat',baseUrl:'https://example.org/v1',hasKey:true,connections:[{id:1,active:true,provider:'openai_compatible',model:'example/chat',baseUrl:'https://example.org/v1',hasKey:true}]},{text:'Example highlight'},empty]
   const fetch=vi.fn(async (_url:string,_init:RequestInit)=>({ok:true,json:async()=>responses.shift()}))
   vi.stubGlobal('fetch',fetch)
   const snapshot={state,period:'Current',periods:['Current'],currency:'Toman'}
@@ -121,7 +121,7 @@ it('discovers models and sends only summary data on explicit generation', async 
   await settings.get('input[type=url]').setValue('https://example.org/v1')
   await settings.get('input[type=password]').setValue('dummy')
   await click('Fetch models')
-  await settings.get('select[aria-label=Model]').setValue('example/chat')
+  await settings.get('[role=option]').trigger('click')
   await click('Save')
   expect(fetch).toHaveBeenCalledTimes(3)
   expect(fetch.mock.calls[1][1].body).not.toContain('summary')
@@ -132,7 +132,9 @@ it('discovers models and sends only summary data on explicit generation', async 
   expect(wrapper.text()).toContain('Example highlight')
   await wrapper.setProps({snapshot:{...snapshot,period:'Next'}})
   expect(wrapper.text()).not.toContain('Example highlight')
-  await click('Clear settings')
+  vi.stubGlobal('confirm',()=>true)
+  await settings.get('button[aria-label^=Remove]').trigger('click')
+  await flushPromises()
   expect(aiConfig.value?.model).toBe('')
   expect(wrapper.text()).not.toContain('Generate suggestions')
 })

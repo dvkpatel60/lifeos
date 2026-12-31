@@ -1,6 +1,10 @@
 import { shallowRef } from 'vue'
 
-export type AiConfig = {csrf:string;provider:string;baseUrl:string;model:string;hasKey:boolean;providers:{id:string;name:string}[]}
+type AiChoice = {provider:string;baseUrl:string;model:string;hasKey:boolean}
+export type AiConnection = AiChoice & {id:number;active:boolean}
+export type AiModel = {id:string;name:string;free?:boolean}
+/** The provider in use, plus every connected one. */
+export type AiConfig = AiChoice & {csrf:string;providers:{id:string;name:string}[];connections?:AiConnection[]}
 export const aiConfig = shallowRef<AiConfig>()
 let version = 0
 export function updateAi(config?:AiConfig) {
@@ -18,8 +22,8 @@ async function readSettings() {
     if(!response.ok)throw Error()
     const data=await response.json()
     if(!data.csrf || typeof data.model!=='string' || typeof data.baseUrl!=='string' || typeof data.provider!=='string' || !Array.isArray(data.providers))throw Error()
-    const prior=aiConfig.value
-    if(id===version && (prior?.model!==data.model || prior?.provider!==data.provider || prior?.hasKey!==data.hasKey || prior?.baseUrl!==data.baseUrl || prior?.csrf!==data.csrf))aiConfig.value=data
+    // Finance clears its suggestions when this changes, so an identical answer keeps the old object.
+    if(id===version && JSON.stringify(aiConfig.value)!==JSON.stringify(data))aiConfig.value=data
   } catch {
     if(id===version)aiConfig.value=undefined
   }

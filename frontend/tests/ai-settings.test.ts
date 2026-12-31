@@ -7,9 +7,12 @@ const providers=[
   {id:'anthropic',name:'Anthropic (Claude)'},{id:'openai',name:'OpenAI'},
   {id:'gemini',name:'Google Gemini'},{id:'openai_compatible',name:'OpenAI-compatible'},
 ]
-const empty={csrf:'test',provider:'',model:'',baseUrl:'',hasKey:false,providers}
-const claude={...empty,provider:'anthropic',model:'claude-test',hasKey:true}
-const compatible={...empty,provider:'openai_compatible',model:'m',baseUrl:'https://one.example.org/v1',hasKey:true}
+const router='https://openrouter.ai/api/v1'
+const empty={csrf:'test',provider:'',model:'',baseUrl:'',hasKey:false,providers,connections:[]}
+const claudeRow={id:1,active:true,provider:'anthropic',model:'claude-test',baseUrl:'',hasKey:true}
+const routerRow={id:2,active:false,provider:'openai_compatible',model:'vendor/paid',baseUrl:router,hasKey:true}
+const both={...empty,...claudeRow,connections:[claudeRow,routerRow]}
+const switched={...empty,...routerRow,connections:[{...claudeRow,active:false},{...routerRow,active:true}]}
 let view:VueWrapper|undefined
 beforeEach(()=>updateAi())
 afterEach(()=>{view?.unmount();view=undefined;updateAi();vi.unstubAllGlobals()})
@@ -17,7 +20,7 @@ afterEach(()=>{view?.unmount();view=undefined;updateAi();vi.unstubAllGlobals()})
 async function open(...responses:object[]){
   const fetch=vi.fn(async (_url:string,_init:RequestInit)=>({ok:true,json:async()=>responses.shift()}))
   vi.stubGlobal('fetch',fetch)
-  view=mount(AiSettings,{props:{t:(s:string)=>s}})
+  view=mount(AiSettings,{attachTo:document.body,props:{t:(s:string,args:Record<string,string>={})=>s.replace(/\{(\w+)\}/g,(all,k)=>args[k]??all)}})
   await flushPromises()
   const button=(label:string)=>view!.findAll('button').find(b=>b.text().startsWith(label))!
   const sent=()=>JSON.parse(String(fetch.mock.calls.at(-1)![1].body))
@@ -26,36 +29,78 @@ async function open(...responses:object[]){
 
 it('offers every provider and shows the address only for compatible ones',async()=>{
   const {view}=await open(empty)
-  expect(view.findAll('#wsAiProvider option').map(o=>o.attributes('value'))).toEqual(['',...providers.map(p=>p.id)])
-  for(const {id} of providers){
+  const values=view.findAll('#wsAiProvider option').map(o=>o.attributes('value'))
+  expect(values).toEqual(['','anthropic','openai','gemini','openrouter','openai_compatible'])
+  for(const id of values.slice(1)){
     await view.get('#wsAiProvider').setValue(id)
     expect(view.find('input[type=url]').exists()).toBe(id==='openai_compatible')
   }
 })
 
-it('keeps a saved key when only the model changes and never displays it',async()=>{
-  const {view,button,sent}=await open(claude,{...claude,model:'claude-next'})
-  expect((view.get('input[type=password]').element as HTMLInputElement).value).toBe('')
-  expect(view.text()).toContain('saved · leave blank to keep')
-  await view.get('#wsAiModel').setValue('claude-next')
-  expect(button('Save').attributes('disabled')).toBeUndefined()
-  await button('Save').trigger('click')
+it('lists connected providers, marks the one in use and switches on request',async()=>{
+  const {view,sent}=await open(both,switched)
+  const rows=()=>view.findAll('.connections li').map(li=>li.text())
+  expect(rows()[0]).toMatch(/Anthropic \(Claude\).*In use.*claude-test/)
+  expect(rows()[1]).toMatch(/OpenRouter.*vendor\/paid/)
+  expect(view.find('#wsAiKey').exists()).toBe(false)
+  await view.get('button[aria-label="Use OpenRouter"]').trigger('click')
   await flushPromises()
-  expect(sent()).toEqual({action:'save',provider:'anthropic',model:'claude-next',baseUrl:'',key:''})
-  expect(aiConfig.value?.model).toBe('claude-next')
+  expect(sent()).toEqual({action:'use',id:2})
+  expect(aiConfig.value?.model).toBe('vendor/paid')
+  expect(view.get('[role=status]').text()).toBe('Now using OpenRouter.')
 })
 
-it('requires a new key after the provider or address changes',async()=>{
-  const {view,button}=await open(compatible)
-  await view.get('input[type=url]').setValue('https://two.example.org/v1')
-  await view.get('#wsAiModel').setValue('m')
-  expect(view.text()).not.toContain('saved · leave blank to keep')
-  expect(button('Save').attributes('disabled')).toBeDefined()
+it('picks a free OpenRouter model from a single list',async()=>{
+  const models=[{id:'vendor/paid',name:'Paid',free:false},{id:'vendor/gem:free',name:'Gem (free)',free:true},{id:'vendor/llama:free',name:'Llama (free)',free:true}]
+  const {view,button,sent}=await open(empty,{models},switched)
+  await view.get('#wsAiProvider').setValue('openrouter')
+  await view.get('#wsAiKey').setValue('new-key')
+  await button('Fetch models').trigger('click')
+  await flushPromises()
+  expect(sent()).toMatchObject({action:'models',provider:'openai_compatible',baseUrl:router})
+  const shown=()=>view.findAll('[role=option]').map(o=>o.get('small').text())
+  expect(view.findAll('select')).toHaveLength(1)
+  expect(view.find('datalist').exists()).toBe(false)
+  expect(shown()).toHaveLength(3)
+  await view.get('#wsAiFree').setValue(true)
+  expect(shown()).toEqual(['vendor/gem:free','vendor/llama:free'])
+  const model=view.get('#wsAiModel')
+  await model.setValue('llama')
+  expect(shown()).toEqual(['vendor/llama:free'])
+  await model.trigger('keydown',{key:'ArrowDown'})
+  await model.trigger('keydown',{key:'Enter'})
+  expect((model.element as HTMLInputElement).value).toBe('vendor/llama:free')
+  expect(model.attributes('aria-expanded')).toBe('false')
+  await button('Save and use').trigger('click')
+  await flushPromises()
+  expect(sent()).toEqual({action:'save',provider:'openai_compatible',model:'vendor/llama:free',baseUrl:router,key:'new-key'})
+})
+
+it('keeps a saved key when only the model changes and never displays it',async()=>{
+  const {view,button,sent}=await open(both,both)
+  await view.get('button[aria-label^="Edit Anthropic"]').trigger('click')
+  expect((view.get('#wsAiKey').element as HTMLInputElement).value).toBe('')
+  expect((view.get('#wsAiModel').element as HTMLInputElement).value).toBe('claude-test')
+  expect(view.text()).toContain('saved · leave blank to keep')
+  await view.get('#wsAiModel').setValue('claude-next')
+  await button('Save and use').trigger('click')
+  await flushPromises()
+  expect(sent()).toEqual({action:'save',provider:'anthropic',model:'claude-next',baseUrl:'',key:''})
+})
+
+it('requires a key for a provider or address that has none saved',async()=>{
+  const {view,button}=await open(both)
+  await button('+ Add provider').trigger('click')
   await view.get('#wsAiProvider').setValue('openai')
   await view.get('#wsAiModel').setValue('gpt-test')
-  expect(button('Save').attributes('disabled')).toBeDefined()
-  await view.get('input[type=password]').setValue('new-key')
-  expect(button('Save').attributes('disabled')).toBeUndefined()
+  expect(view.text()).not.toContain('saved · leave blank to keep')
+  expect(button('Save and use').attributes('disabled')).toBeDefined()
+  await view.get('#wsAiKey').setValue('new-key')
+  expect(button('Save and use').attributes('disabled')).toBeUndefined()
+  await view.get('#wsAiProvider').setValue('openai_compatible')
+  await view.get('input[type=url]').setValue('https://two.example.org/v1')
+  await view.get('#wsAiModel').setValue('m')
+  expect(button('Save and use').attributes('disabled')).toBeDefined()
 })
 
 it('allows a local model server without a key',async()=>{
@@ -64,14 +109,20 @@ it('allows a local model server without a key',async()=>{
   await view.get('input[type=url]').setValue('http://localhost:11434/v1')
   await view.get('#wsAiModel').setValue('llama')
   expect(view.text()).toContain('optional for local servers')
-  expect(button('Save').attributes('disabled')).toBeUndefined()
+  expect(button('Save and use').attributes('disabled')).toBeUndefined()
 })
 
-it('clears saved settings and hides the assistant',async()=>{
-  const {view,button,sent}=await open(claude,empty)
-  await button('Clear settings').trigger('click')
+it('removes a provider only after confirmation, and says when none is in use',async()=>{
+  const confirm=vi.fn(()=>false)
+  const {view,sent}=await open(both,{...empty,connections:[routerRow]})
+  vi.stubGlobal('confirm',confirm)
+  const remove=view.get('button[aria-label^="Remove Anthropic"]')
+  await remove.trigger('click')
+  expect(sent).toThrow()
+  confirm.mockReturnValue(true)
+  await remove.trigger('click')
   await flushPromises()
-  expect(sent().action).toBe('clear')
+  expect(sent()).toEqual({action:'remove',id:1})
   expect(aiConfig.value?.model).toBe('')
-  expect((view.get('#wsAiProvider').element as HTMLSelectElement).value).toBe('')
+  expect(view.text()).toContain('No provider is in use.')
 })

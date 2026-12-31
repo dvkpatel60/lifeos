@@ -3,7 +3,7 @@ import { LOCATION_CHANGED, LOCATION_KEY, browserTimezone, detectLocation, savedL
 
 type Kind = '' | 'error' | 'success'
 type Account = { id: string | number; username: string; role: string; active: boolean; created_at: string }
-type Mail = { connected: boolean; imap: { host: string; user: string; hasPassword: boolean }; ai: { provider: string; model: string; baseUrl: string; hasKey: boolean }; providers: { id: string; name: string }[] }
+type Mail = { connected: boolean; imap: { host: string; user: string; hasPassword: boolean } }
 type Revision = { csrf: string; revision: string | number }
 type Config = {
   lifeOsI18n: { t: (s: string, args?: Record<string, string>) => string; number: (n: number) => string; date: (d: Date, opts: Intl.DateTimeFormatOptions) => string; KEY: string; lang: () => string; languages: { code: string; name: string }[]; apply?: (el: HTMLElement) => void }
@@ -37,12 +37,11 @@ export function useSettings(root: Ref<HTMLElement | undefined>, dialog: Ref<HTML
   const people = reactive({ ready: false, loading: false, retry: false, saving: false })
   const user = reactive({ editing: null as Account | null, username: '', password: '', confirm: '', adminPassword: '', active: true })
   const mailbox = ref<Mail>()
-  const mail = reactive({ host: '', username: '', password: '', provider: '', model: '', baseUrl: '', key: '', busy: false, models: [] as { id: string; name: string }[] })
+  const mail = reactive({ host: '', username: '', password: '', busy: false })
   const notify = reactive({ supported: true, ready: false, blocked: false, enabled: false, busy: false })
   const hasDraft = computed(() => Boolean(credentials.newPassword || credentials.confirmPassword || credentials.currentPassword ||
-    credentials.username !== account.name || mail.password || mail.key ||
-    (mailbox.value && (mail.host !== mailbox.value.imap.host || mail.username !== mailbox.value.imap.user ||
-      mail.provider !== mailbox.value.ai.provider || mail.model !== mailbox.value.ai.model || mail.baseUrl !== mailbox.value.ai.baseUrl))))
+    credentials.username !== account.name || mail.password ||
+    (mailbox.value && (mail.host !== mailbox.value.imap.host || mail.username !== mailbox.value.imap.user))))
   let due: Due | undefined
   let csrf = ''
   let frame = 0
@@ -212,7 +211,7 @@ export function useSettings(root: Ref<HTMLElement | undefined>, dialog: Ref<HTML
 
   function erasePasswords() {
     credentials.newPassword = credentials.confirmPassword = credentials.currentPassword = ''
-    mail.password = mail.key = ''
+    mail.password = ''
     user.password = user.confirm = user.adminPassword = ''
   }
   function resetUser() {
@@ -277,21 +276,8 @@ export function useSettings(root: Ref<HTMLElement | undefined>, dialog: Ref<HTML
     try {
       const data = await mailRequest<Mail>()
       mailbox.value = data
-      Object.assign(mail, { host: data.imap.host, username: data.imap.user, provider: data.ai.provider, model: data.ai.model, baseUrl: data.ai.baseUrl })
+      Object.assign(mail, { host: data.imap.host, username: data.imap.user })
     } catch (error) { status('mail', errorMessage(error), 'error') }
-  }
-  function changeProvider() { mail.model = ''; mail.models = [] }
-  async function loadModels() {
-    if (mail.busy || !mailbox.value) return
-    mail.busy = true
-    status('mail', 'Loading models…')
-    try {
-      const { models } = await mailRequest<{ models: typeof mail.models }>({ action: 'models', ai_provider: mail.provider, ai_base_url: mail.baseUrl.trim(), ai_key: mail.key.trim() })
-      mail.models = models
-      status('mail', models.length ? t('{count} models available. Pick one from the Model field.', { count: i18n.number(models.length) }) : 'This provider listed no models; type a model ID instead.', models.length ? 'success' : '')
-      if (active()) root.value?.querySelector<HTMLElement>('#aiModel')?.focus()
-    } catch (error) { status('mail', errorMessage(error), 'error') }
-    finally { mail.busy = false }
   }
   async function saveMail(event: Event) {
     if (mail.busy || !mailbox.value) return
@@ -300,21 +286,20 @@ export function useSettings(root: Ref<HTMLElement | undefined>, dialog: Ref<HTML
     mail.busy = true
     status('mail', mailbox.value.connected ? 'Saving…' : 'Signing in to your mailbox…')
     try {
-      mailbox.value = await mailRequest<Mail>({ action: 'save', imap_host: mail.host.trim(), imap_user: mail.username.trim(), imap_password: mail.password, ai_provider: mail.provider, ai_model: mail.model.trim(), ai_base_url: mail.baseUrl.trim(), ai_key: mail.key.trim() })
-      mail.password = mail.key = ''
-      Object.assign(mail, { host: mailbox.value.imap.host, username: mailbox.value.imap.user, provider: mailbox.value.ai.provider, model: mailbox.value.ai.model, baseUrl: mailbox.value.ai.baseUrl })
+      mailbox.value = await mailRequest<Mail>({ action: 'save', imap_host: mail.host.trim(), imap_user: mail.username.trim(), imap_password: mail.password })
+      mail.password = ''
+      Object.assign(mail, { host: mailbox.value.imap.host, username: mailbox.value.imap.user })
       status('mail', 'Email connected. Your inbox and summary appear on the Overview.', 'success')
     } catch (error) { status('mail', errorMessage(error), 'error') }
     finally { mail.busy = false }
   }
   async function disconnectMail() {
-    if (mail.busy || !confirm(t('Disconnect this mailbox? The saved app password, AI key and summaries are deleted from LifeOS.'))) return
+    if (mail.busy || !confirm(t('Disconnect this mailbox? The saved app password and summaries are deleted from LifeOS.'))) return
     mail.busy = true
     try {
       mailbox.value = await mailRequest<Mail>({ action: 'disconnect' })
-      mail.password = mail.key = ''
-      Object.assign(mail, { host: mailbox.value.imap.host, username: mailbox.value.imap.user, provider: mailbox.value.ai.provider, model: mailbox.value.ai.model, baseUrl: mailbox.value.ai.baseUrl })
-      mail.models = []
+      mail.password = ''
+      Object.assign(mail, { host: mailbox.value.imap.host, username: mailbox.value.imap.user })
       status('mail', 'Mailbox disconnected.', 'success')
     } catch (error) { status('mail', errorMessage(error), 'error') }
     finally { mail.busy = false }
@@ -365,5 +350,5 @@ export function useSettings(root: Ref<HTMLElement | undefined>, dialog: Ref<HTML
   })
   onBeforeUnmount(() => { life.abort(); themeObserver.disconnect(); cancelAnimationFrame(frame); erasePasswords() })
 
-  return { hasDraft, t, number: i18n.number, view, sections, travel, theme, preferences, waiting, timezones, currencies, languages: i18n.languages, messages, account, credentials, admin, userId, users, people, user, mailbox, mail, notify, initials, roleName, joined, savePreference, useMyLocation, clearLocation, setTheme, loadUsers, openUser, closeUser, cancelUser, resetUser, saveUser, saveCredentials, signOut, changeProvider, loadModels, saveMail, disconnectMail, toggleNotify }
+  return { hasDraft, t, number: i18n.number, view, sections, travel, theme, preferences, waiting, timezones, currencies, languages: i18n.languages, messages, account, credentials, admin, userId, users, people, user, mailbox, mail, notify, initials, roleName, joined, savePreference, useMyLocation, clearLocation, setTheme, loadUsers, openUser, closeUser, cancelUser, resetUser, saveUser, saveCredentials, signOut, saveMail, disconnectMail, toggleNotify }
 }

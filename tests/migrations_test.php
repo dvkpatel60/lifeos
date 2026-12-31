@@ -28,7 +28,7 @@ try {
     check((int) $db->query('SELECT COUNT(*) FROM notepad_revisions')->fetchColumn() === 0, 'Fresh Notepad revision table is empty');
     check((int) $db->query('SELECT COUNT(*) FROM notepad_shares')->fetchColumn() === 0, 'Notes remain private by default after migration');
     check((int) $db->query('SELECT COUNT(*) FROM mail_accounts')->fetchColumn() === 0 && (int) $db->query('SELECT COUNT(*) FROM mail_digests')->fetchColumn() === 0, 'Mail tables created empty');
-    check((int) $db->query('SELECT COUNT(*) FROM ai_settings')->fetchColumn() === 0, 'Chat AI settings start empty');
+    check((int) $db->query('SELECT COUNT(*) FROM ai_connections')->fetchColumn() === 0, 'No AI provider is connected at first');
     check((int) $db->query("SELECT COUNT(*) FROM app_users WHERE id = 1 AND role = 'admin' AND active = 1")->fetchColumn() === 1, 'Fresh database has an active original administrator');
     check((int) $db->query('SELECT COUNT(*) FROM habits')->fetchColumn() === 3, 'First setup seeds defaults');
     $db->exec('DELETE FROM habits');
@@ -132,6 +132,42 @@ try {
     $credentials->execute(['default-member', $hash2]);
     check($roles->query("SELECT role FROM app_users WHERE username = 'default-member'")->fetchColumn() === 'user', 'Default database role is member');
     file_put_contents($fixture . '/config.php', '<?php return ' . var_export($fixtureConfig, true) . ';');
+
+    // Version 7 kept one shared provider, plus a separate key with each mailbox.
+    putenv('LIFEOS_SECRET_KEY=migration-test-only-key');
+    require_once dirname(__DIR__) . '/lib/secret_box.php';
+    $v7 = database();
+    life_os_migrate($v7);
+    $v7->exec('DELETE FROM schema_migrations WHERE version >= 8');
+    $v7->exec('DROP TABLE ai_connections');
+    $v7->exec("CREATE TABLE ai_settings (user_id INT UNSIGNED PRIMARY KEY, provider VARCHAR(32) NOT NULL, model VARCHAR(200) NOT NULL, base_url VARCHAR(255) NOT NULL DEFAULT '', secret TEXT NULL, updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    $shared = fn (int $user, string $key): string => secret_box_seal($key, "lifeos-ai-settings|$user|key");
+    $mailKey = fn (int $user, string $key): string => secret_box_seal($key, "lifeos-mail|$user|ai");
+    $router = 'https://openrouter.ai/api/v1';
+    $chat = $v7->prepare('INSERT INTO ai_settings (user_id, provider, model, base_url, secret) VALUES (?, ?, ?, ?, ?)');
+    $box = $v7->prepare("INSERT INTO mail_accounts (user_id, imap_host, imap_user, imap_secret, ai_provider, ai_model, ai_base_url, ai_secret) VALUES (?, 'imap.example.com', 'me', 'sealed-mail-password', ?, ?, ?, ?)");
+    $original = $shared(1, 'chat-key-1');
+    $chat->execute([1, 'openai_compatible', 'chat-model', $router, $original]);
+    $chat->execute([2, 'anthropic', 'claude-test', '', $shared(2, 'chat-key-2')]);
+    $box->execute([1, 'openai_compatible', 'mail-model', $router, $mailKey(1, 'mail-key-1')]);
+    $box->execute([2, 'gemini', 'gemini-test', '', $mailKey(2, 'mail-key-2')]);
+    $box->execute([3, 'openai', 'gpt-test', '', $mailKey(3, 'mail-key-3')]);
+    $box->execute([4, '', '', '', null]);
+    check(life_os_migrate($v7) === 1, 'Version 7 upgrades in one step');
+    $connections = [];
+    foreach ($v7->query('SELECT * FROM ai_connections ORDER BY user_id, id')->fetchAll(PDO::FETCH_ASSOC) as $row) {
+        $connections[$row['user_id']][] = [$row['provider'], $row['model'], secret_box_open($row['secret'], "lifeos-ai-settings|{$row['user_id']}|key"), (int) $row['active']];
+        if ((int) $row['user_id'] === 1) check($row['secret'] === $original && $row['base_url'] === $router, 'The shared provider keeps its address and exact ciphertext');
+    }
+    check($connections === [
+        1 => [['openai_compatible', 'chat-model', 'chat-key-1', 1]],
+        2 => [['anthropic', 'claude-test', 'chat-key-2', 1], ['gemini', 'gemini-test', 'mail-key-2', 0]],
+        3 => [['openai', 'gpt-test', 'mail-key-3', 1]],
+    ], 'Chat providers stay in use, and mailbox providers join them');
+    check((int) $v7->query("SELECT COUNT(*) FROM mail_accounts WHERE imap_secret = 'sealed-mail-password' AND ai_provider = '' AND ai_secret IS NULL")->fetchColumn() === 4, 'Mailboxes stay connected without their old AI keys');
+    check(!$v7->query("SHOW TABLES LIKE 'ai_settings'")->fetchColumn(), 'No second copy of the shared key remains');
+    $v7->exec('DELETE FROM schema_migrations WHERE version = 8');
+    check(life_os_migrate($v7) === 1 && (int) $v7->query('SELECT COUNT(*) FROM ai_connections')->fetchColumn() === 4, 'Repeating the step adds nothing');
 
     $db->exec('INSERT INTO schema_migrations (version) VALUES (99)');
     try { life_os_migrate($db); throw new LogicException('Future schema accepted'); }
