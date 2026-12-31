@@ -104,32 +104,7 @@ describe('assistant component', () => {
   })
 })
 
-it('reads back a spoken expense and waits for explicit confirmation', async () => {
-  let receive!: (event:unknown) => void
-  vi.stubGlobal('SpeechRecognition', class {
-    onresult!: typeof receive
-    start() { receive = this.onresult }
-    abort() {}
-  })
-  const speak = vi.fn()
-  vi.stubGlobal('speechSynthesis', {speak, cancel:vi.fn()})
-  vi.stubGlobal('SpeechSynthesisUtterance', class { constructor(public text:string) {} })
-  const item:Proposal = {id:'buy', key:'daramd_periods_v1', label:'Groceries 250000 Toman'}
-  const message = vi.fn().mockResolvedValue({reply:'Review', proposal:item})
-  const decide = vi.fn().mockResolvedValue('Saved')
-  const w = setup({message, decide})
-  await w.get('.ac-launch').trigger('click')
-  await w.get('.ac-voice').trigger('click')
-  receive({results:[[{transcript:'I spent 250000 on groceries'}]]})
-  await flushPromises()
-  expect(message).toHaveBeenCalledWith('I spent 250000 on groceries')
-  expect(speak).toHaveBeenCalledWith(expect.objectContaining({text:item.label}))
-  expect(decide).not.toHaveBeenCalled()
-  await w.get('.ac-confirm').trigger('click')
-  expect(decide).toHaveBeenCalledWith(true, item)
-})
-
-it('dictates finalized segments into an editable existing draft with selected Persian locale', async () => {
+it('dictates finalized segments into an editable existing draft and sends only when asked', async () => {
   let session: any
   vi.stubGlobal('webkitSpeechRecognition', class {
     lang = ''
@@ -143,14 +118,15 @@ it('dictates finalized segments into an editable existing draft with selected Pe
   const message = vi.fn().mockResolvedValue({reply:'OK',proposal:null})
   const w = setup({message,decide:vi.fn()})
   await w.get('.ac-launch').trigger('click')
-  await w.get('select').setValue('fa-IR')
+  expect(w.find('.ac-footer select').exists()).toBe(false)
+  expect(w.findAll('.ac-form button')).toHaveLength(2)
   await w.get('.ac-input').setValue('Existing draft')
-  await w.get('.ac-dictation').trigger('click')
-  expect(session.lang).toBe('fa-IR')
+  await w.get('.ac-voice').trigger('click')
+  expect(session.lang).toBe('en-US')
   expect(session.continuous).toBe(true)
   session.onresult({resultIndex:0,results:[{0:{transcript:'ignore interim'},isFinal:false},{0:{transcript:'first part'},isFinal:true}]})
   session.onresult({resultIndex:2,results:[{}, {}, {0:{transcript:'second part'},isFinal:true}]})
-  await w.get('.ac-dictation').trigger('click')
+  await w.get('.ac-voice').trigger('click')
   await flushPromises()
   expect(w.get<HTMLTextAreaElement>('.ac-input').element.value).toBe('Existing draft first part second part')
   expect(message).not.toHaveBeenCalled()
@@ -180,11 +156,12 @@ it('recovers from voice network errors and ignores stale callbacks', async () =>
   sessions[0].onresult({results:[[{transcript:'stale'}]]})
   sessions[1].onresult({results:[[{transcript:'new message'}]]})
   await flushPromises()
-  expect(message).toHaveBeenCalledExactlyOnceWith('new message')
+  expect(w.get<HTMLTextAreaElement>('.ac-input').element.value).toBe('new message')
+  expect(message).not.toHaveBeenCalled()
 })
 
 
-it('recognizes French automatically or when explicitly chosen', async () => {
+it('recognizes French when the interface is French', async () => {
   const previous = document.documentElement.lang
   const sessions: any[] = []
   vi.stubGlobal('SpeechRecognition', class {
@@ -199,12 +176,7 @@ it('recognizes French automatically or when explicitly chosen', async () => {
     document.documentElement.lang = 'fr'
     const w = setup({message:vi.fn(),decide:vi.fn()})
     await w.get('.ac-launch').trigger('click')
-    await w.get('.ac-dictation').trigger('click')
+    await w.get('.ac-voice').trigger('click')
     expect(sessions[0].lang).toBe('fr-FR')
-    await w.get('.ac-dictation').trigger('click')
-    document.documentElement.lang = 'en'
-    await w.get('select').setValue('fr-FR')
-    await w.get('.ac-dictation').trigger('click')
-    expect(sessions[1].lang).toBe('fr-FR')
   } finally { document.documentElement.lang = previous }
 })

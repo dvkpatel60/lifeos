@@ -17,6 +17,7 @@ const AI_ANTHROPIC_FALLBACK_MODELS = ['claude-fable-5-1', 'claude-opus-5-5', 'cl
 
 // Some gateways reserve credit for a model's largest possible reply unless a limit is sent.
 const AI_MAX_REPLY_TOKENS = 4000;
+const AI_TINY_MODEL_BILLIONS = 10;
 
 final class AiException extends RuntimeException {}
 
@@ -144,10 +145,11 @@ function ai_list_models(array $config, ?callable $http = null): array
                 $entry = ['id' => $id, 'name' => is_string($model['name'] ?? null) && $model['name'] !== '' ? $model['name'] : $id];
                 // OpenRouter lists prices; other compatible servers do not, so nothing is claimed for them.
                 if (isset($model['pricing']['prompt'], $model['pricing']['completion'])) $entry['free'] = ai_model_is_free($model);
-                $models[] = $entry;
+                $models[] = $entry + ['rank' => ($entry['free'] ?? false) ? ai_free_model_rank($model) : null];
             }
-            usort($models, fn ($a, $b) => strcmp($a['id'], $b['id']));
-            return $models;
+            // Free models first, best first; the rest by ID.
+            usort($models, fn ($a, $b) => [$b['rank'] !== null, $b['rank']] <=> [$a['rank'] !== null, $a['rank']] ?: strcmp($a['id'], $b['id']));
+            return array_map(fn ($entry) => array_diff_key($entry, ['rank' => true]), $models);
     }
     throw new AiException('Choose an AI provider.');
 }
@@ -226,4 +228,25 @@ function ai_model_is_free(array $model): bool
     }
     // Free music and image models cannot chat or summarize.
     return ($model['architecture']['output_modalities'] ?? ['text']) === ['text'];
+}
+
+/**
+ * Higher is better. LifeOS needs JSON answers, so models with a JSON mode come first; then published
+ * benchmark scores, then full-size models over tiny ones, then the newest.
+ * @return list<int|float>
+ */
+function ai_free_model_rank(array $model): array
+{
+    $supports = array_filter((array) ($model['supported_parameters'] ?? []), 'is_string');
+    $scores = (array) ($model['benchmarks']['artificial_analysis'] ?? []);
+    // Openness describes the license, not what the model can do.
+    unset($scores['openness_index']);
+    $scores = array_filter($scores, 'is_numeric');
+    $tiny = preg_match('/-(\d+(?:\.\d+)?)b\b/i', $model['id'], $size) === 1 && (float) $size[1] < AI_TINY_MODEL_BILLIONS;
+    return [
+        (int) (array_intersect(['response_format', 'structured_outputs'], $supports) !== []),
+        $scores === [] ? 0 : array_sum($scores) / count($scores),
+        $tiny ? 0 : 1,
+        (int) ($model['created'] ?? 0),
+    ];
 }
