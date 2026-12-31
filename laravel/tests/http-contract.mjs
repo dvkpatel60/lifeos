@@ -72,7 +72,7 @@ assert.equal(new URL(bookmark.response.headers.get('location'), base).hash, '#/k
 for (const removed of ['config.php', 'server.php', 'auth.php', 'api_auth.php', 'api.php']) {
     await request('/' + removed, { ...auth, want:404 });
 }
-await request('/assets/i18n/fa.json', auth);
+await request('/assets/i18n/fa.json', {...auth,want:404});
 const french = await request('/assets/i18n/fr.json', auth);
 assert.match(french.response.headers.get('content-type'), /application\/json/i);
 await request('/assets/i18n/de.json', {...auth,want:404});
