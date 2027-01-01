@@ -15,6 +15,7 @@ const ATTRIBUTE = /\b(?:placeholder|title|aria-label|alt)="([^"<>]*?)"/g;
 
 // Strings passed to t() as variables rather than literals.
 export const EXTRA_KEYS = [
+  'Waiting for your answer', '{count} waiting for you', '{count} overdue', '{count} due today', '{count} at risk',
   'Save conflict. Your edits are still here.', 'Save failed. Select to retry.',
   'Progress', 'Question', 'Your answer', 'Report', 'Stopped', 'Agents', 'Token copied.', 'Setup copied.',
   'Yearly', 'weeks', 'months', 'years', 'Recorded', 'Undid', 'Restored', 'Deleted',

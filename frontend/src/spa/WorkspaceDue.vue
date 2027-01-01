@@ -2,16 +2,18 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import WorkspaceDueIcon from './WorkspaceDueIcon.vue'
 import { target } from './targets'
+import { HANDOFFS_CHANGED, loadWaiting, type Handoff } from './handoffs'
+import { reasonText, useTodoRanking } from './useTodoRanking'
 // @ts-expect-error The pure date/notification adapter is also served to the standalone JS shell.
 import * as adapter from '../../../public_html/assets/due-alerts-model.mjs'
 
-type Open = {page:'kanban'|'goals'|'finance';boardId?:string;cardId?:string;goalId?:string;occurrenceId?:string;dueDate?:string}
+type Open = {page:'kanban'|'goals'|'finance'|'todo';taskId?:string;boardId?:string;cardId?:string;goalId?:string;occurrenceId?:string;dueDate?:string}
 type Due = { key:string;source:Open['page'];title:string;context:string;date:string;time:string;timed:boolean;open:Open }
-type Groups = Record<'overdue'|'today'|'soon',Due[]>
+type Groups = Record<'waiting'|'overdue'|'today'|'risk'|'soon',Due[]>
 type LocaleArgs = Record<string,string>
 const due=adapter as {
   DAY:number; SHOWN:string; tr:(key:string, values?:LocaleArgs)=>string; num:(value:number)=>string; workspaceDay:(now?:number)=>string; addDays:(day:string,delta:number)=>string
-  collectDueItems:(input:{boards:unknown;goals:unknown;payments:unknown[];goalDone:(goal:unknown)=>boolean;currency:string})=>Due[]
+  collectDueItems:(input:{boards:unknown;goals:unknown;payments:unknown[];todos:unknown;questions:unknown[];risks:{id:string;reason:string}[];goalDone:(goal:unknown)=>boolean;currency:string})=>Due[]
   classify:(items:Due[],now:number)=>Groups; pendingNotifications:(items:Due[],now:number,shown:Record<string,number>)=>{key:string;item:Due;stage:string}[]
   readLocal:(key:string,fallback:Record<string,number>)=>unknown;writeLocal:(key:string,shown:Record<string,number>)=>void;whenText:(item:Due,now:number)=>string
   notificationsSupported:()=>boolean;notificationsEnabled:()=>boolean;enableNotifications:()=>Promise<void>;disableNotifications:()=>void
@@ -27,18 +29,21 @@ const opened=ref(false)
 const now=ref(Date.now())
 const records=shallowRef<Due[]>([])
 const payments=shallowRef<unknown[]>([])
+const questions=shallowRef<Handoff[]>([])
+const {ranked,dimensions,refresh:loadRanking}=useTodoRanking()
 const paymentError=ref(false), notifyError=ref(''), notifyBusy=ref(false)
 const supported=ref(due.notificationsSupported()), enabled=ref(due.notificationsEnabled()), denied=ref(supported.value&&Notification.permission==='denied')
 const groups=computed(()=>due.classify(records.value,now.value))
-const urgent=computed(()=>groups.value.overdue.length+groups.value.today.length)
-const labels=[['overdue','Overdue'],['today','Today'],['soon','Coming up']] as const
-const status=computed(()=>urgent.value?t('{overdue} overdue and {today} due today',{overdue:due.num(groups.value.overdue.length),today:due.num(groups.value.today.length)}):t('Nothing due today'))
-const headline=computed(()=>[groups.value.overdue.length?t('{count} overdue',{count:due.num(groups.value.overdue.length)}):'',groups.value.today.length?t('{count} due today',{count:due.num(groups.value.today.length)}):''].filter(Boolean).join(' · '))
+const urgent=computed(()=>groups.value.waiting.length+groups.value.overdue.length+groups.value.today.length+groups.value.risk.length)
+const labels=[['waiting','Waiting for your answer'],['overdue','Overdue'],['today','Today'],['risk','At risk'],['soon','Coming up']] as const
+const headline=computed(()=>([['waiting','{count} waiting for you'],['overdue','{count} overdue'],['today','{count} due today'],['risk','{count} at risk']] as const)
+  .filter(([kind])=>groups.value[kind].length).map(([kind,text])=>t(text,{count:due.num(groups.value[kind].length)})).join(' · '))
+const status=computed(()=>headline.value||t('Nothing due today'))
 const noItems=computed(()=>!urgent.value&&!groups.value.soon.length)
 const note=computed(()=>!supported.value?'This browser does not support notifications.':enabled.value?'Browser notifications are on for this device.':denied.value?'Notifications are blocked for this site in your browser settings.':'Get a notification when something is due.')
 const life=new AbortController()
-let refreshTimer=0,paymentsTimer=0,clockTimer=0,lastPaymentPoll=0,loading=false,retry=false
-let lastObligations:string|null=null
+let questionsTimer=0,refreshTimer=0,paymentsTimer=0,clockTimer=0,lastPaymentPoll=0,loading=false,retry=false
+let lastObligations:string|null=null,lastTodos:string|null=null
 function storageDoc(key:string){
   try{return JSON.parse(browser.appStorage?.getItem(key)||'null')||{}}
   catch{return{}}
@@ -62,7 +67,7 @@ function desktopNotify() {
   for(const [key,at] of Object.entries(shown))if(now.value-at>14*due.DAY)delete shown[key]
   for(const {key,item,stage} of due.pendingNotifications(records.value,now.value,shown)){
     shown[key]=now.value
-    const prefix=stage==='due'?t(item.timed?'Due now':'Due today'):t('Due {date}',{date:due.whenText(item,now.value)})
+    const prefix=stage==='waiting'?t('Your agent has a question'):stage==='risk'?t('At risk'):stage==='due'?t(item.timed?'Due now':'Due today'):t('Due {date}',{date:due.whenText(item,now.value)})
     try{
       const spec=new Notification(prefix+': '+item.title,{body:item.context,tag:key})
       spec.onclick=()=>{if(!life.signal.aborted){window.focus();go(item.open)}spec.close()}
@@ -74,11 +79,21 @@ function refresh() {
   now.value=Date.now()
   records.value=due.collectDueItems({
     boards:storageDoc('kanban_boards_v1').boards,goals:storageDoc('edi_goals_v1').goals,payments:payments.value,
+    todos:storageDoc('edi_todos_v1').tasks,questions:questions.value,
+    risks:(ranked.value??[]).filter(row=>row.band==='at_risk').map(row=>({id:row.id,reason:reasonText(row,dimensions.value,t as Parameters<typeof reasonText>[2],due.num)})),
     goalDone:goal=>browser.LifeGoalProgress?.result(goal,null)?.pct===100,
     currency:browser.lifeOsCurrency?.unit()||'',
   })
   updateDesktopState()
   desktopNotify()
+}
+/** Both only add to the list: when they fail, todos with a due date are still there. */
+async function loadRisks() { await loadRanking();if(!life.signal.aborted)refresh() }
+async function loadQuestions() {
+  try{
+    const waiting=await loadWaiting()
+    if(!life.signal.aborted&&Array.isArray(waiting)){questions.value=waiting.filter(item=>item.state==='needs_input');refresh()}
+  }catch{/* The next poll tries again. */}
 }
 async function loadPayments() {
   if(loading){retry=true;return}
@@ -133,29 +148,34 @@ function workspaceChanged(){
     refresh()
     const current=browser.appStorage?.getItem('edi_obligations_v1')??null
     if(current!==lastObligations){lastObligations=current;void loadPayments()}
+    const todos=browser.appStorage?.getItem('edi_todos_v1')??null
+    if(todos!==lastTodos){lastTodos=todos;void loadRisks()}
   },300)
 }
 function visible(){
   if(document.hidden)return
   refresh()
-  if(Date.now()-lastPaymentPoll>60_000)void loadPayments()
+  if(Date.now()-lastPaymentPoll>60_000){void loadPayments();void loadRisks();void loadQuestions()}
 }
 onMounted(async()=>{
   try{await window.appStorageReady}catch{return}
   if(life.signal.aborted)return
   lastObligations=browser.appStorage?.getItem('edi_obligations_v1')??null
+  lastTodos=browser.appStorage?.getItem('edi_todos_v1')??null
   document.addEventListener('pointerdown',outside,{capture:true,signal:life.signal})
   document.addEventListener('click',outside,{signal:life.signal})
   document.addEventListener('keydown',key,{signal:life.signal})
   document.addEventListener('visibilitychange',visible,{signal:life.signal})
   addEventListener('app-storage-change',workspaceChanged,{signal:life.signal})
   addEventListener('lifeos-due-preference',refresh,{signal:life.signal})
-  paymentsTimer=window.setInterval(loadPayments,5*60_000)
+  addEventListener(HANDOFFS_CHANGED,()=>void loadQuestions(),{signal:life.signal})
+  paymentsTimer=window.setInterval(()=>{void loadPayments();void loadRisks()},5*60_000)
+  questionsTimer=window.setInterval(loadQuestions,60_000)
   clockTimer=window.setInterval(refresh,30_000)
   refresh()
-  void loadPayments()
+  void loadPayments();void loadRisks();void loadQuestions()
 })
-onBeforeUnmount(()=>{life.abort();clearTimeout(refreshTimer);clearInterval(paymentsTimer);clearInterval(clockTimer)})
+onBeforeUnmount(()=>{life.abort();clearTimeout(refreshTimer);clearInterval(paymentsTimer);clearInterval(questionsTimer);clearInterval(clockTimer)})
 </script>
 <template>
   <Teleport to="#vue-due-nav">

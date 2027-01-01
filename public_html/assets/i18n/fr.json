@@ -2209,5 +2209,10 @@
   "An agent is working on it": "Un agent y travaille",
   "Has a question for you": "A une question pour vous",
   "The plan is ready": "Le plan est prêt",
-  "The agent says it is finished": "L’agent indique avoir terminé"
+  "The agent says it is finished": "L’agent indique avoir terminé",
+  "Waiting for your answer": "En attente de votre réponse",
+  "At risk": "À risque",
+  "{count} waiting for you": "{count} en attente de vous",
+  "{count} at risk": "{count} à risque",
+  "Your agent has a question": "Votre agent a une question"
 }

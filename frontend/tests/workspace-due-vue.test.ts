@@ -4,19 +4,20 @@ import WorkspaceDue from '../src/spa/WorkspaceDue.vue'
 
 let unmount:(()=>void)|undefined
 afterEach(()=>{unmount?.();document.body.replaceChildren();localStorage.clear();vi.unstubAllGlobals();vi.restoreAllMocks()})
-function setup(){
+function setup(todos:unknown[]=[],answers:Record<string,unknown>={}){
   document.body.innerHTML='<div id="test"></div><div id="vue-due-nav"></div><div id="vue-due-banner"></div>'
   const day='2026-12-20'
   vi.stubGlobal('lifeOsDates',{day:()=>day,wallTime:(date:string,time:string)=>Date.parse(date+'T'+time+':00Z')})
   vi.stubGlobal('lifeOsI18n',{t:(text:string,args:Record<string,string>={})=>text.replace(/\{([^}]*)\}/g,(token,key)=>args[key]??token),number:String,locale:()=> 'en-GB',digits:(value:string)=>value})
   const board={id:'board-1',name:'Customer work',columns:[{id:'todo-1',name:'To do',cards:[{id:'card-1',title:'<img> Due fixture card',dueDate:day,dueTime:'09:00'}]}]}
   const docs=new Map([['kanban_boards_v1',JSON.stringify({boards:[board]})]])
+  docs.set('edi_todos_v1',JSON.stringify({tasks:todos}))
   const navigate=vi.fn()
   vi.stubGlobal('lifeOsSpa',{navigate})
   vi.stubGlobal('appStorage',{getItem:(key:string)=>docs.get(key)??null})
   vi.stubGlobal('appStorageReady',Promise.resolve())
   vi.spyOn(Date,'now').mockReturnValue(Date.parse(day+'T10:00:00Z'))
-  vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({data:{occurrences:[]}}))))
+  vi.stubGlobal('fetch',vi.fn(async(url:string)=>new Response(JSON.stringify({data:answers[url]??{occurrences:[]}}))))
   const notifications=vi.fn()
   const permission=vi.fn(async()=>{FixtureNotification.permission='granted';return 'granted'})
   class FixtureNotification{
@@ -64,4 +65,17 @@ it('asks permission only after the Vue button and deduplicates same-device remin
   expect(notifications).toHaveBeenCalledTimes(1)
   panel().querySelector<HTMLButtonElement>('[data-due-notify="off"]')!.click()
   expect(JSON.parse(localStorage.getItem('lifeos-due-notifications')!)).toBe(false)
+})
+it('lists questions and todos at risk, and opens the todo',async()=>{
+  const {navigate}=setup([{id:'ask',title:'Choose a supplier',due:''},{id:'big',title:'File taxes',due:'2026-12-30'}],{
+    '/todo-handoffs.php':[{todo_id:'ask',state:'needs_input',question:'Is delivery included?',updated_at:1},{todo_id:'big',state:'done',question:null,updated_at:1}],
+    '/todo-plans.php':{tasks:[{id:'big',title:'File taxes',band:'at_risk',reason:{code:'at_risk',values:{need:30,left:10}}}]},
+  })
+  await vi.waitFor(()=>expect(bell().getAttribute('aria-label')).toContain('1 waiting for you · 1 overdue · 1 at risk'))
+  bell().click()
+  await vi.waitFor(()=>expect(panel().hidden).toBe(false))
+  expect(panel().querySelector('.due-group-waiting')?.textContent).toContain('Is delivery included?')
+  expect(panel().querySelector('.due-group-risk')?.textContent).toContain('At risk: needs 30 days, 10 left')
+  panel().querySelector<HTMLButtonElement>('.due-group-waiting .due-item')!.click()
+  expect(navigate).toHaveBeenCalledWith('todo',{task:'ask'})
 })

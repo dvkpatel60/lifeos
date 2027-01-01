@@ -107,3 +107,26 @@ test('addDays crosses month boundaries', () => {
   assert.equal(addDays('2026-10-30', 3), '2026-11-02');
   assert.equal(addDays('2026-03-01', -1), '2026-02-28');
 });
+
+test('a todo is listed once, under its most pressing reason', () => {
+  const todos = [
+    { id: 'q', title: 'Asked and overdue', due: '2026-10-18' }, { id: 'late', title: 'Late', due: '2026-10-19' }, { id: 'today', title: 'Today and at risk', due: '2026-10-20' },
+    { id: 'risk', title: 'Big one', due: '2026-10-30' }, { id: 'window', title: 'No date', due: '' }, { id: 'soon', title: 'Soon', due: '2026-10-22' },
+    { id: 'far', title: 'Far', due: '2026-12-01' }, { id: 'none', title: 'Nothing', due: '' }, { id: 'done', title: 'Done', due: '2026-10-18', done: true },
+  ];
+  const questions = [{ todo_id: 'q', question: 'Which one?', updated_at: NOW - 1000 }, { todo_id: 'done', question: 'Old', updated_at: NOW }, { todo_id: 'gone', question: 'Deleted', updated_at: NOW }];
+  const risks = ['q', 'late', 'today', 'risk', 'window', 'done'].map(id => ({ id, reason: 'At risk: needs 9 days, 3 left' }));
+  const items = collectDueItems({ todos, questions, risks });
+  const groups = classify(items, NOW);
+  assert.deepEqual(Object.fromEntries(Object.entries(groups).map(([name, list]) => [name, list.map(item => item.open.taskId)])),
+    { waiting: ['q'], overdue: ['late'], today: ['today'], risk: ['risk', 'window'], soon: ['soon'] });
+  assert.equal(groups.waiting[0].context, 'Which one?');
+
+  // One notification per reason, and a new question asks again.
+  const shown = {};
+  const stages = list => pendingNotifications(list, NOW, shown).map(({ key, item, stage }) => { shown[key] = NOW; return `${item.open.taskId}:${stage}`; });
+  assert.deepEqual(stages(items), ['q:waiting', 'late:risk', 'today:risk', 'today:due', 'risk:risk', 'window:risk']);
+  assert.deepEqual(stages(items), []);
+  assert.deepEqual(stages(collectDueItems({ todos, questions: [{ ...questions[0], updated_at: NOW }], risks })), ['q:waiting']);
+  assert.deepEqual(stages(collectDueItems({ todos: [todos[0]], questions: [{ ...questions[0], updated_at: NOW - NOTIFY_WINDOW - 1 }] })), [], 'an old question stays quiet');
+});

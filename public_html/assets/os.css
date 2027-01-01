@@ -117,6 +117,8 @@ iframe{height:calc(100dvh - 64px)}
 .due-group h3{display:flex;align-items:center;gap:8px;margin:12px 8px 6px;color:var(--text-tertiary);font:600 12px Manrope,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase}
 .due-group h3 span{padding:1px 7px;border-radius:999px;background:var(--surface-2);color:var(--text-secondary);letter-spacing:0}
 .due-group-overdue h3{color:var(--danger,#ff8060)}
+.due-group-waiting h3{color:var(--accent)}
+.due-group-risk h3{color:#d6a344}
 .due-group ul{margin:0;padding:0;list-style:none}
 .due-item{display:flex;align-items:center;gap:12px;width:100%;padding:10px 8px;border:0;border-radius:10px;background:transparent;color:var(--text);text-align:start}
 .due-item:hover{background:var(--surface-2)}

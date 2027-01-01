@@ -100,6 +100,8 @@ const server = createServer(async (req,res) => {
       const occurrences = start <= payment.date && payment.date <= end ? [payment] : []
       return json(res,{data:{plans:[],occurrences,history:[],upcoming:[],totals,creditTotals:{...totals},today:dayAt(0),start,end}})
     }
+    if (url.pathname === '/todo-handoffs.php') return json(res,{data:[]})
+    if (url.pathname === '/todo-plans.php') return json(res,{data:{today:dayAt(0),tasks:[],minimums:{}}})
     if (url.pathname === '/habittify/api.php') return json(res,{habits:[],logs:{},categories:[]})
     if (url.pathname === '/mail.php') return json(res,{connected:false,providers:[],imap:{host:'',user:'',hasPassword:false},ai:{provider:'',model:'',baseUrl:'',hasKey:false}})
     const segments = decodeURIComponent(url.pathname).split('/').filter(Boolean)
