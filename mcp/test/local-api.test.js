@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { stableToolNames, todoTools } from './tool-contract.js';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { fileURLToPath } from 'node:url';
@@ -114,6 +119,27 @@ test('disposable MySQL app: API CRUD, browser persistence and real MCP', { skip:
     assert.equal(JSON.parse(after.data.edi_todos_v1).tasks[0].done, false, 'Only the user completes a todo');
     await saveTodos({ ...todo, done: true }, after.revisions.edi_todos_v1);
     assert.deepEqual(await browser('/todo-handoffs.php'), []);
+
+    // The planner worker as its own process, with a model that is played here.
+    const planId = 'plan-todo';
+    const open = await (await fetch(base + '/state.php', { headers: { Cookie: cookie } })).json();
+    await saveTodos({ ...todo, id: planId, title: 'File taxes' }, open.revisions.edi_todos_v1);
+    await browser(`/todo-handoffs.php?id=${planId}`, 'POST', { action: 'give', purpose: 'plan' });
+    const inputs = { dimension_id: 'finance', consequence: 3, estimate_minutes: 90, lead_days: 14 };
+    const step = { action: 'Collect the slips', minutes: 10, payoff: 'You can start', watch_out: '', done_when: 'All in one folder', route: 'you' };
+    const answers = [{ trivial: false, reason: 'Several parts.', ...inputs }, { disciplines: ['Tax'], expert_checks: ['Credits'], only_user_knows: [], look_up: ['The deadline'], source_standard: 'The tax office', stakes: 'A late fee' }, { summary: 'File on time.', ...inputs, steps: [step, step, step] }];
+    const model = createServer((req, res) => { req.resume(); res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(answers.shift()) } }], usage: { prompt_tokens: 10, completion_tokens: 10 } })); });
+    await new Promise(resolve => model.listen(0, '127.0.0.1', resolve));
+    const stateDir = await mkdtemp(join(tmpdir(), 'lifeos-planner-'));
+    try {
+      const { stdout } = await promisify(execFile)(process.execPath, [fileURLToPath(new URL('../../planner/src/index.js', import.meta.url)), '--once'], { timeout: 30000, env: { PLANNER_ENABLED: 'on', PLANNER_TOKEN: agentToken, LIFEOS_BASE_URL: base,
+        PLANNER_AI_BASE_URL: `http://127.0.0.1:${model.address().port}/v1`, PLANNER_MODEL: 'test', PLANNER_MONTHLY_LIMIT_USD: '1', PLANNER_PRICE_INPUT: '1', PLANNER_PRICE_OUTPUT: '1', PLANNER_STATE_DIR: stateDir } });
+      assert.match(stdout, / planned; /);
+      assert.ok(!stdout.includes('File taxes') && !stdout.includes(agentToken), 'The log holds no content and no token');
+    } finally { model.close(); await rm(stateDir, { recursive: true, force: true }); }
+    const planned = await use('lifeos_get_todo', { id: planId });
+    assert.deepEqual([planned.handoff.state, planned.plan.state, planned.plan.steps.length, planned.plan.brief.disciplines], ['done', 'proposed', 3, ['Tax']]);
+    assert.match(planned.activity.at(-1).content, /File on time/);
   } finally { await agent.close(); }
   await request('DELETE', `notes/${note.id}`);
   await request('DELETE', `tasks/${card.id}`);

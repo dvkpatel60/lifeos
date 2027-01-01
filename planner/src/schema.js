@@ -1,0 +1,67 @@
+/** Checks for model answers. They return a clean copy, or throw a message that the model can act on. */
+export const DIMENSIONS = ['spirituality', 'health', 'relationships', 'finance', 'self-growth', 'rest']
+export const ROUTES = ['drop', 'app', 'handoff', 'you']
+
+const text = (value, name, max, required = true) => {
+  const clean = typeof value === 'string' ? value.trim() : ''
+  if (required && !clean) throw new Error(`"${name}" must be a non-empty text.`)
+  if ([...clean].length > max) throw new Error(`"${name}" must have at most ${max} characters.`)
+  return clean
+}
+const whole = (value, name, min, max) => {
+  if (!Number.isInteger(value) || value < min || value > max) throw new Error(`"${name}" must be a whole number from ${min} to ${max}.`)
+  return value
+}
+const choice = (value, name, options) => {
+  if (!options.includes(value)) throw new Error(`"${name}" must be one of: ${options.join(', ')}.`)
+  return value
+}
+const list = (value, name, min, max) => {
+  if (!Array.isArray(value) || value.length < min || value.length > max) throw new Error(`"${name}" must be a list with ${min} to ${max} items.`)
+  return value
+}
+const texts = (value, name, max) => list(value ?? [], name, 0, max).map(item => text(item, name, 300))
+
+/** The planner cannot look anything up yet, so an address, price or rate could only come from the model's memory. */
+const FROM_MEMORY = /https?:\/\/|www\.|[$€£]\s?\d|\d\s?(?:[$€£%]|(?:USD|CAD|EUR|GBP|dollars|percent)\b)/i
+function fromTodo(answer, source) {
+  for (const value of Object.values(answer).flat(2)) {
+    const found = typeof value === 'object' && value ? null : String(value).match(FROM_MEMORY)
+    if (found && !source.includes(found[0])) throw new Error(`Do not state links, prices or rates ("${found[0]}"). Make looking it up a step instead.`)
+  }
+  return answer
+}
+
+const inputs = value => ({
+  dimension_id: choice(value.dimension_id, 'dimension_id', DIMENSIONS),
+  consequence: whole(value.consequence, 'consequence', 0, 3),
+  estimate_minutes: whole(value.estimate_minutes, 'estimate_minutes', 1, 100000),
+  lead_days: whole(value.lead_days, 'lead_days', 0, 3650),
+})
+
+export const validTriage = value => {
+  if (typeof value.trivial !== 'boolean') throw new Error('"trivial" must be true or false.')
+  return { trivial: value.trivial, reason: text(value.reason, 'reason', 300), ...inputs(value) }
+}
+
+export const validBrief = source => value => fromTodo({
+  disciplines: texts(value.disciplines, 'disciplines', 4),
+  expert_checks: texts(value.expert_checks, 'expert_checks', 8),
+  only_user_knows: texts(value.only_user_knows, 'only_user_knows', 6),
+  look_up: texts(value.look_up, 'look_up', 6),
+  source_standard: text(value.source_standard, 'source_standard', 300),
+  stakes: text(value.stakes, 'stakes', 300),
+}, source)
+
+export const validPlan = source => value => ({
+  summary: fromTodo({ summary: text(value.summary, 'summary', 600) }, source).summary,
+  ...inputs(value),
+  steps: list(value.steps, 'steps', 3, 6).map(step => fromTodo({
+    action: text(step?.action, 'action', 300),
+    minutes: whole(step.minutes, 'minutes', 1, 100000),
+    payoff: text(step.payoff, 'payoff', 500),
+    watch_out: text(step.watch_out, 'watch_out', 500, false),
+    done_when: text(step.done_when, 'done_when', 500),
+    route: choice(step.route, 'route', ROUTES),
+  }, source)),
+})

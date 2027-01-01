@@ -116,6 +116,9 @@ jobs:
       - name: Run MCP tests
         run: npm test --prefix mcp
 
+      - name: Run planner tests
+        run: npm test --prefix planner
+
   phpunit:
     # PHPUnit 13 is a dev-only dependency and requires PHP >= 8.4.1.
     # Keep application compatibility tests above on production PHP 8.3.
