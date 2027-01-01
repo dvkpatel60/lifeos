@@ -2,13 +2,13 @@
 export const DIMENSIONS = ['spirituality', 'health', 'relationships', 'finance', 'self-growth', 'rest']
 export const ROUTES = ['drop', 'app', 'handoff', 'you']
 
-const text = (value, name, max, required = true) => {
+export const text = (value, name, max, required = true) => {
   const clean = typeof value === 'string' ? value.trim() : ''
   if (required && !clean) throw new Error(`"${name}" must be a non-empty text.`)
   if ([...clean].length > max) throw new Error(`"${name}" must have at most ${max} characters.`)
   return clean
 }
-const whole = (value, name, min, max) => {
+export const whole = (value, name, min, max) => {
   if (!Number.isInteger(value) || value < min || value > max) throw new Error(`"${name}" must be a whole number from ${min} to ${max}.`)
   return value
 }
@@ -16,7 +16,7 @@ const choice = (value, name, options) => {
   if (!options.includes(value)) throw new Error(`"${name}" must be one of: ${options.join(', ')}.`)
   return value
 }
-const list = (value, name, min, max) => {
+export const list = (value, name, min, max) => {
   if (!Array.isArray(value) || value.length < min || value.length > max) throw new Error(`"${name}" must be a list with ${min} to ${max} items.`)
   return value
 }
@@ -41,7 +41,7 @@ const inputs = value => ({
 
 export const validTriage = value => {
   if (typeof value.trivial !== 'boolean') throw new Error('"trivial" must be true or false.')
-  return { trivial: value.trivial, discipline: text(value.discipline, 'discipline', 60).toLowerCase(), reason: text(value.reason, 'reason', 300), ...inputs(value) }
+  return { trivial: value.trivial, discipline: text(value.discipline, 'discipline', 60).toLowerCase(), shopping: text(value.shopping ?? '', 'shopping', 100, false), reason: text(value.reason, 'reason', 300), ...inputs(value) }
 }
 
 export const validBrief = source => value => fromTodo({

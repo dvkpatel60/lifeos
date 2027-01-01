@@ -10,7 +10,7 @@ import { BudgetError, openState, StoppedError } from '../src/state.js'
 import { runOnce } from '../src/worker.js'
 
 const TOKEN = 'lifeos_agent_' + 'a'.repeat(64)
-const env = { PLANNER_ENABLED: 'on', PLANNER_TOKEN: TOKEN, PLANNER_MODEL: 'big', PLANNER_TRIAGE_MODEL: 'small', PLANNER_AI_KEY: 'model-key', PLANNER_MONTHLY_LIMIT_USD: '1', PLANNER_PRICE_INPUT: '1', PLANNER_PRICE_OUTPUT: '4' }
+const env = { PLANNER_SHOPPING_FILE: '/nonexistent', PLANNER_ENABLED: 'on', PLANNER_TOKEN: TOKEN, PLANNER_MODEL: 'big', PLANNER_TRIAGE_MODEL: 'small', PLANNER_AI_KEY: 'model-key', PLANNER_MONTHLY_LIMIT_USD: '1', PLANNER_PRICE_INPUT: '1', PLANNER_PRICE_OUTPUT: '4' }
 const inputs = { dimension_id: 'finance', consequence: 3, estimate_minutes: 90, lead_days: 14 }
 const step = { action: 'Collect the slips', minutes: 10, payoff: 'You can start', watch_out: '', done_when: 'All slips are in one folder', route: 'you' }
 const answers = {

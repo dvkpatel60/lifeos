@@ -1,6 +1,6 @@
 import { planTodo, QuestionError } from './plan.js'
 import { BudgetError, StoppedError } from './state.js'
-import { ModelError, worstCost } from './model.js'
+import { ModelError, worstCost, worstSearchCost } from './model.js'
 
 const LEASE_MINUTES = 15
 /** Four requests to the model, each with one correction, and room for long notes. */
@@ -15,7 +15,9 @@ const ignoreFull = error => { if (error.code !== 'too_many_playbooks') throw err
 /** Plans at most one todo. Returns what happened, for the log: never the content of the todo. */
 export async function runOnce({ client, ask, state, config, isStopped, plan = planTodo }) {
   if (isStopped()) return 'off'
-  if (!state.canAfford(JOB_REQUESTS * worstCost(config.prices, JOB_BYTES))) return 'limit'
+  // Reading the search results takes one larger request, which may be corrected once.
+  const shopping = config.shopping ? 3 * worstSearchCost(config.prices) : 0
+  if (!state.canAfford(JOB_REQUESTS * worstCost(config.prices, JOB_BYTES) + shopping)) return 'limit'
   const { today, todos } = await client.request('GET', '/todo-agent')
   const next = todos.find(({ id, handoff }) => handoff?.state === 'ready' && handoff.purpose === 'plan' && !state.isPaused(id))
   if (!next) return 'idle'
@@ -31,7 +33,7 @@ export async function runOnce({ client, ask, state, config, isStopped, plan = pl
   const held = { claim_id: claim.claim_id }
   try {
     const playbooks = { all: await client.request('GET', '/todo-agent/playbooks'), save: body => client.request('POST', '/todo-agent/playbooks', { body }).catch(ignoreFull) }
-    const { proposal, report } = await plan({ ask, playbooks, models: { plan: config.model, triage: config.triageModel }, detail: claim, today,
+    const { proposal, report } = await plan({ ask, playbooks, models: { plan: config.model, triage: config.triageModel }, detail: claim, today, shopping: config.shopping,
       onProgress: note => write('progress', { ...held, note, lease_minutes: LEASE_MINUTES }) })
     await write('propose', { ...held, plan: proposal })
     await write('finish', { ...held, report })

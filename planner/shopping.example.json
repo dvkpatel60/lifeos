@@ -1,0 +1,12 @@
+{
+  "region": "Canada",
+  "currency": "CAD",
+  "stores": [
+    { "name": "Best Buy Canada", "domain": "bestbuy.ca" },
+    { "name": "Canadian Tire", "domain": "canadiantire.ca" },
+    { "name": "Costco Canada", "domain": "costco.ca" },
+    { "name": "Home Depot Canada", "domain": "homedepot.ca" },
+    { "name": "IKEA Canada", "domain": "ikea.com/ca" },
+    { "name": "Staples Canada", "domain": "staples.ca" }
+  ]
+}
