@@ -41,7 +41,7 @@ const inputs = value => ({
 
 export const validTriage = value => {
   if (typeof value.trivial !== 'boolean') throw new Error('"trivial" must be true or false.')
-  return { trivial: value.trivial, reason: text(value.reason, 'reason', 300), ...inputs(value) }
+  return { trivial: value.trivial, discipline: text(value.discipline, 'discipline', 60).toLowerCase(), reason: text(value.reason, 'reason', 300), ...inputs(value) }
 }
 
 export const validBrief = source => value => fromTodo({
@@ -51,6 +51,7 @@ export const validBrief = source => value => fromTodo({
   look_up: texts(value.look_up, 'look_up', 6),
   source_standard: text(value.source_standard, 'source_standard', 300),
   stakes: text(value.stakes, 'stakes', 300),
+  questions: list(value.questions ?? [], 'questions', 0, 2).map(item => ({ question: text(item?.question, 'question', 400), suggested: text(item.default, 'default', 200) })),
 }, source)
 
 export const validPlan = source => value => ({

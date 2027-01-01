@@ -172,7 +172,7 @@ try {
     // Version 8 gains empty planning tables; saved documents and provider keys stay byte for byte.
     $v8 = database();
     life_os_migrate($v8);
-    $planning = ['todo_plans', 'todo_steps', 'todo_sources', 'todo_dependencies', 'dimension_floors', 'agent_tokens', 'todo_handoffs', 'todo_activity', 'chat_conversations', 'chat_messages'];
+    $planning = ['todo_plans', 'todo_steps', 'todo_sources', 'todo_dependencies', 'dimension_floors', 'agent_tokens', 'todo_handoffs', 'todo_activity', 'chat_conversations', 'chat_messages', 'playbooks'];
     foreach ($planning as $table) $v8->exec("DROP TABLE $table");
     $v8->exec('DELETE FROM schema_migrations WHERE version >= 9');
     $todos = '{"tasks":[{"id":"a","title":"Caf\u00e9","extra":{}}],"lists":[]}';
@@ -209,6 +209,10 @@ try {
     check(mb_strlen($saved['title']) === 80 && mb_strlen($saved['messages'][1]['content']) === 4000 && $saved['messages'][1]['handoffs'][0]['title'] === 'Café', 'MySQL stores the longest messages whole');
     conversation_delete($v8, $chat);
     check((int) $v8->query('SELECT COUNT(*) FROM chat_messages')->fetchColumn() === 0, 'MySQL deletes a conversation with its messages');
+
+    require_once dirname(__DIR__) . '/lib/todo_playbooks.php';
+    playbook_save($v8, ['discipline' => 'Tax', 'expert_checks' => array_fill(0, 12, str_repeat('é', 300)), 'look_up' => array_fill(0, 12, str_repeat('😀', 300))]);
+    check(playbook_save($v8, ['discipline' => 'tax', 'expert_checks' => ['Credits']])['version'] === 2 && count(playbooks_list($v8)) === 1, 'MySQL keeps one playbook per discipline');
 
     $db->exec('INSERT INTO schema_migrations (version) VALUES (99)');
     try { life_os_migrate($db); throw new LogicException('Future schema accepted'); }

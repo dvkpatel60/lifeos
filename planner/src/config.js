@@ -3,15 +3,15 @@ import { fileURLToPath } from 'node:url'
 export class ConfigError extends Error {}
 
 /** Reads and checks the settings. Everything that protects money or data has to be set on purpose. */
-export function readConfig(env = process.env) {
+export function readConfig(env = process.env, { needsLifeOs = true } = {}) {
   const text = name => (env[name] ?? '').trim()
   const required = (name, why) => text(name) || fail(`Set ${name}: ${why}`)
   const amount = (name, why) => {
     const value = Number(required(name, why))
     return Number.isFinite(value) && value >= 0 ? value : fail(`${name} must be a number of 0 or more.`)
   }
-  const token = required('PLANNER_TOKEN', 'create a limited token in LifeOS, Settings, Agents.')
-  if (!token.startsWith('lifeos_agent_')) fail('PLANNER_TOKEN must be an agent token from Settings, Agents. The full-access API token is refused.')
+  const token = needsLifeOs ? required('PLANNER_TOKEN', 'create a limited token in LifeOS, Settings, Agents.') : ''
+  if (needsLifeOs && !token.startsWith('lifeos_agent_')) fail('PLANNER_TOKEN must be an agent token from Settings, Agents. The full-access API token is refused.')
   const model = required('PLANNER_MODEL', 'the model that writes the plans.')
   return {
     enabled: text('PLANNER_ENABLED').toLowerCase() === 'on',
