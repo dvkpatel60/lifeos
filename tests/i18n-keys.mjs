@@ -25,6 +25,8 @@ export const EXTRA_KEYS = [
   'Backlog', 'To Do', 'In Progress', 'To Review', 'Done',
   // Location preference, shown through variables.
   'Finding your location…',
+  // Todo views and plan routes, shown through variables.
+  'Now', 'What to do next, most urgent first.', 'Consider dropping', 'In LifeOS', 'Hand off', 'Only you',
   'Location and timezone saved.',
   'Location saved. Choose your timezone from the list.',
   'Location cleared.',

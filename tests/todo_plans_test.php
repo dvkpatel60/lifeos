@@ -46,6 +46,7 @@ check($empty['state'] === 'none' && $empty['estimate_minutes'] === null && $empt
 $plan = $save('tax', ['estimate_minutes' => 240, 'lead_days' => 21, 'weekly_pace_minutes' => 120, 'consequence' => 3, 'dimension_id' => 'finance', 'goal_id' => 'goal-1', 'brief' => ['goal' => 'File on time']]);
 check($plan['estimate_minutes'] === 240 && $plan['brief'] === ['goal' => 'File on time'] && $plan['state'] === 'none', 'Inputs are saved without a proposal');
 check($ranking()['tax']['needDays'] === 42 && $ranking()['tax']['band'] === 'start_now', 'The plan feeds the ranking');
+check($ranking()['tax']['estimateMinutes'] === 240 && $ranking()['call']['estimateMinutes'] === null && $ranking()['call']['route'] === null, 'Only saved estimates and routes are shown, never assumed ones');
 $plan = $save('tax', ['state' => 'proposed', 'consequence' => null, 'steps' => [['action' => 'Find slips', 'minutes' => 20], ['action' => 'File', 'route' => 'app', 'done_when' => 'Confirmed']],
     'sources' => [['url' => 'https://example.org/dates', 'title' => 'Dates', 'claim' => 'Due in spring', 'checked_at' => 1_700_000_000_000]]]);
 check($plan['estimate_minutes'] === 240 && $plan['consequence'] === null && $plan['goal_id'] === 'goal-1', 'Only the fields that were sent change, and null clears');

@@ -2,10 +2,12 @@
 import { computed } from 'vue'
 import type { Task, TaskList } from './todo-model'
 const props = defineProps<{
+  now?:{reason:string; band:string; minutes:number|null; route:string|null; dimension?:{name:string;color:string}}
   task:Task; selected:boolean; list?:TaskList; today:string; dueLabel:(date:string)=>string;
-  t:(key:string)=>string; num:(value:number)=>string
+  t:(key:string, params?:Record<string,unknown>)=>string; num:(value:number)=>string
 }>()
 const emit=defineEmits<{open:[force:boolean]; done:[value:boolean]}>()
+const ROUTES:Record<string,string>={drop:'Consider dropping',app:'In LifeOS',handoff:'Hand off',you:'Only you'}
 const notes=computed(()=>props.task.notes.trim().split('\n')[0])
 const completed=computed(()=>props.task.subtasks.filter(sub=>sub.done).length)
 const due=computed(()=>props.task.done || !props.task.due ? '' : props.task.due<props.today ? 'overdue' : props.task.due===props.today ? 'today':'')
@@ -20,8 +22,12 @@ const due=computed(()=>props.task.done || !props.task.due ? '' : props.task.due<
     <div class="task-body">
       <button type="button" class="sr-only" data-open data-i18n-skip @click.stop="emit('open',true)">{{t('Open')}} {{task.title}}</button>
       <span class="task-title" dir="auto" data-i18n-skip>{{task.title}}</span>
-      <span v-if="notes" class="task-desc" dir="auto" data-i18n-skip>{{notes}}</span>
+      <span v-if="now" class="task-reason" :data-band="now.band" data-i18n-skip>{{now.reason}}</span>
+      <span v-else-if="notes" class="task-desc" dir="auto" data-i18n-skip>{{notes}}</span>
       <div class="task-meta">
+        <span v-if="now?.dimension" class="chip" data-i18n-skip><i class="list-dot" :style="{background:now.dimension.color,margin:0}"></i>{{now.dimension.name}}</span>
+        <span v-if="now?.route && ROUTES[now.route]" class="chip">{{t(ROUTES[now.route])}}</span>
+        <span v-if="now?.minutes" class="chip">{{t('{count} min',{count:num(now.minutes)})}}</span>
         <span v-if="task.due" class="chip" :class="due">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 11h18"/></svg>
           {{dueLabel(task.due)}}<span v-if="task.repeat"> ↻ {{t(task.repeat)}}</span>

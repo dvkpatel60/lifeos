@@ -2,7 +2,8 @@
 import { computed, nextTick, reactive, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import TodoHabits from './TodoHabits.vue'
 import TodoTaskRow from './TodoTaskRow.vue'
-import { avoidFriday, nextDue, REPEATS, type Repeat, inView, LIST_COLORS, normalize, sortTasks, VIEWS, type Priority, type Sort, type Subtask, type Task } from './todo-model'
+import { avoidFriday, nextDue, REPEATS, type Repeat, inView, LIST_COLORS, normalize, sortTasks, splitNow, VIEWS, type Priority, type Sort, type Subtask, type Task } from './todo-model'
+import { reasonText, useTodoRanking } from './useTodoRanking'
 import { loadClassicScript } from './classic'
 import css from '../../../public_html/todo/static/style.css?raw'
 
@@ -47,6 +48,18 @@ const visible = computed(() => {
   const tasks = data.value.tasks.filter(task=>inView(task,view,today.value)&&matchesQuery(task))
   return view==='done' ? tasks.sort(recentFirst) : sortTasks(tasks,view==='upcoming'?'due':data.value.sort)
 })
+const {ranked,dimensions,status:rankStatus,refresh:refreshRanking} = useTodoRanking()
+const isNow = computed(() => data.value.view==='now')
+const now = computed(() => splitNow(visible.value,ranked.value,today.value))
+const restLabel = computed(() => {
+  const size = now.value.rest.length
+  if (now.value.canWait) return size===1 ? t('1 thing can wait') : t('{count} things can wait',{count:num(size)})
+  return size===1 ? t('1 more task') : t('{count} more tasks',{count:num(size)})
+})
+const nowInfo = computed(() => new Map((ranked.value ?? []).map(row => [row.id,{
+  reason:reasonText(row,dimensions.value,t,num), band:row.band, minutes:row.estimateMinutes, route:row.route,
+  dimension:dimensions.value.find(item=>item.id===row.dimensionId),
+}])))
 const count = (view:string) => data.value.tasks.filter(task=>inView(task,view,today.value)).length
 const overdue = computed(() => data.value.tasks.some(task=>!task.done && !!task.due && task.due<today.value))
 const hint = computed(() => {
@@ -59,11 +72,13 @@ const emptyTitle = computed(() => {
   if (query.value) return t('No matching tasks')
   if (data.value.view === 'done') return t('Nothing completed yet')
   if (data.value.view === 'today') return t('Nothing due today')
+  if (isNow.value && visible.value.length) return t('Nothing needs you now')
   return t('All clear')
 })
 const emptyMessage = computed(() => {
   if (query.value) return t('Try a different search.')
   if (data.value.view === 'done') return t('Finished tasks will collect here.')
+  if (isNow.value && visible.value.length) return t('Everything below can wait.')
   return t('Add a task above to get started.')
 })
 const subtaskDone = computed(() => current.value?.subtasks.filter(sub=>sub.done).length ?? 0)
@@ -118,6 +133,7 @@ async function save() {
       lastSaved=next
     }
     dirty=false; saveState.value='saved'
+    if (isNow.value) void refreshRanking()
   } catch (error) {
     terminalConflict=!!(error && typeof error==='object' && 'stateConflict' in error && error.stateConflict===true)
     saveState.value='failed'
@@ -199,6 +215,8 @@ function addTask() {
   const now=Date.now()
   data.value.tasks.push({id:newId(),title,notes:'',due:quickDue.value || (data.value.view==='today'?today.value:''),priority:quickPriority.value,listId:activeList.value?.id ?? null,done:false,subtasks:[],createdAt:now,updatedAt:now,completedAt:null})
   quickTitle.value=''; quickDue.value=''; quickPriority.value='none'; edit()
+  // In Now a new task may join the closed list, so confirm that it was saved.
+  if (isNow.value) notify(t('Task added'))
 }
 function clearCompleted() {
   const done=completed.value.slice()
@@ -313,6 +331,7 @@ function adopt() {
   try { const canonical=normalize(JSON.parse(raw)); data.value=canonical; lastSaved=JSON.stringify(canonical); revision=next }
   catch { return }
   if(selected.value && !current.value)selectTask(null)
+  if(isNow.value)void refreshRanking()
 }
 function applyTarget(id?:string, clear=false){
   if(id && data.value.tasks.some(task=>task.id===id))selectTask(id)
@@ -325,6 +344,8 @@ watch([()=>props.active,()=>props.taskId],([active,id],[wasActive])=>{
   if(routedTaskId!==id){applyTarget(id,wasActive&&!!routedTaskId);routedTaskId=id}
   today.value=dayKey(); void nextTick(fitTitle)
 })
+// Also when the day changes, because every deadline is then a day closer.
+watch(()=>ready.value && props.active && isNow.value && today.value,wanted=>{ if(wanted) void refreshRanking() })
 watch(()=>[current.value?.id,current.value?.title],()=>void nextTick(fitTitle))
 const lifetime=new AbortController()
 const scopedCss='@scope (.lifeos-spa-todo) {\n'+css.replace(/^@import[^;]*;[^\n]*\n/m,'')
@@ -384,14 +405,15 @@ onBeforeUnmount(()=>{disposed=true;lifetime.abort();clearTimeout(saveTimer);clea
         <nav class="view-list" id="viewList" :aria-label="t('Views')">
           <button v-for="view in VIEWS" :key="view.id" type="button" class="view-item" :data-view="view.id" :aria-current="data.view===view.id" @click="selectView(view.id)">
             <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path v-if="view.id==='inbox'" d="M22 12h-6l-2 3h-4l-2-3H2M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1Z"/>
+              <path v-if="view.id==='now'" d="M13 2 4 14h7l-1 8 9-12h-7Z"/>
+              <path v-else-if="view.id==='inbox'" d="M22 12h-6l-2 3h-4l-2-3H2M5.5 5.1 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.5-6.9A2 2 0 0 0 16.8 4H7.2a2 2 0 0 0-1.7 1.1Z"/>
               <template v-else-if="view.id==='today'"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></template>
               <template v-else-if="view.id==='upcoming'"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4M17 3v4M3 11h18"/></template>
               <path v-else-if="view.id==='all'" d="M9 6h11M9 12h11M9 18h11M3 6l1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2"/>
               <template v-else><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></template>
             </svg>
             <span class="view-name">{{t(view.name)}}</span>
-            <span class="view-count" :class="{alert:view.id==='today'&&overdue}">{{view.id!=='done'&&count(view.id)?num(count(view.id)):''}}</span>
+            <span class="view-count" :class="{alert:view.id==='today'&&overdue}">{{view.id!=='done'&&view.id!=='now'&&count(view.id)?num(count(view.id)):''}}</span>
           </button>
         </nav>
         <div class="sidebar-heading">
@@ -420,7 +442,7 @@ onBeforeUnmount(()=>{disposed=true;lifetime.abort();clearTimeout(saveTimer);clea
           </div>
           <div class="column-actions">
             <label class="sr-only" for="sortSelect">{{t('Sort tasks')}}</label>
-            <select id="sortSelect" class="select" :value="data.sort" :hidden="data.view==='upcoming'" @change="data.sort=value($event) as Sort; edit()">
+            <select id="sortSelect" class="select" :value="data.sort" :hidden="data.view==='upcoming'||isNow" @change="data.sort=value($event) as Sort; edit()">
               <option value="smart">{{t('Smart order')}}</option>
               <option value="due">{{t('Due date')}}</option>
               <option value="priority">{{t('Priority')}}</option>
@@ -449,14 +471,26 @@ onBeforeUnmount(()=>{disposed=true;lifetime.abort();clearTimeout(saveTimer);clea
         </form>
 
         <TodoHabits v-if="active && (data.view==='today'||data.view==='all')" :day="today" :options="data.habitOptions" :query="query" :t="t" :num="num"/>
-        <ol class="task-list" id="taskList" :aria-label="t('Tasks')">
+        <p v-if="isNow&&rankStatus==='failed'" class="rank-note" role="status">{{t('Ranking is unavailable. Showing the simple order.')}} <button type="button" class="ghost-btn" @click="refreshRanking">{{t('Retry')}}</button></p>
+        <p v-if="isNow&&rankStatus==='loading'" class="rank-note" role="status">{{t('Ranking your tasks…')}}</p>
+        <ol v-else-if="isNow" class="task-list" id="nowList" :aria-label="t('Do now')">
+          <TodoTaskRow v-for="task in now.focus" :key="task.id" :task="task" :now="nowInfo.get(task.id)" :selected="selected===task.id" :list="byList(task.listId)" :today="today" :due-label="dueLabel" :t="t" :num="num" @open="force=>selectTask(force||selected!==task.id?task.id:null)" @done="done=>setDone(task,done)"/>
+        </ol>
+        <ol v-else class="task-list" id="taskList" :aria-label="t('Tasks')">
           <TodoTaskRow v-for="task in visible" :key="task.id" :task="task" :selected="selected===task.id" :list="task.listId!==data.view?byList(task.listId):undefined" :today="today" :due-label="dueLabel" :t="t" :num="num" @open="force=>selectTask(force||selected!==task.id?task.id:null)" @done="done=>setDone(task,done)"/>
         </ol>
-        <div class="empty-state" id="emptyState" :hidden="!!visible.length">
+        <div class="empty-state" id="emptyState" :hidden="isNow ? rankStatus==='loading'||!!now.focus.length : !!visible.length">
           <div class="empty-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4 10-10"/></svg></div>
           <strong id="emptyTitle">{{emptyTitle}}</strong>
           <span id="emptyText">{{emptyMessage}}</span>
         </div>
+
+        <details v-if="isNow&&rankStatus!=='loading'&&now.rest.length" class="done-section rest-section" id="restSection" :open="!!query||undefined">
+          <summary><span>{{restLabel}}</span></summary>
+          <ol class="task-list" :aria-label="restLabel">
+            <TodoTaskRow v-for="task in now.rest" :key="task.id" :task="task" :now="nowInfo.get(task.id)" :selected="selected===task.id" :list="byList(task.listId)" :today="today" :due-label="dueLabel" :t="t" :num="num" @open="force=>selectTask(force||selected!==task.id?task.id:null)" @done="done=>setDone(task,done)"/>
+          </ol>
+        </details>
 
         <details class="done-section" id="doneSection" :hidden="!filteredCompleted.length">
           <summary><span id="doneLabel">{{t('Completed · {count}',{count:num(filteredCompleted.length)})}}</span><button type="button" class="ghost-btn" id="clearDoneBtn" @click.prevent="clearCompleted">{{t('Clear completed')}}</button></summary>

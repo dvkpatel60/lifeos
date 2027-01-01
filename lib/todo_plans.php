@@ -338,6 +338,8 @@ function todo_ranking(PDO $db, StateStore $store, ?DateTimeImmutable $now = null
         $below = array_keys(array_filter($progress, static fn ($floor) => $floor['done'] < $floor['minimum']));
         $open = [];
         foreach ($tasks as $id => $task) if (($task['done'] ?? false) !== true) $open[] = todo_rank_input($task, $plans[$id] ?? []);
-        return ['today' => $today, 'tasks' => todo_rank($open, todo_blockers($db, $tasks), $below, $today), 'minimums' => $progress];
+        $ranked = array_map(static fn ($row) => $row + ['route' => $plans[$row['id']]['route'] ?? null, 'estimateMinutes' => $plans[$row['id']]['estimate_minutes'] ?? null],
+            todo_rank($open, todo_blockers($db, $tasks), $below, $today));
+        return ['today' => $today, 'tasks' => $ranked, 'minimums' => $progress];
     });
 }

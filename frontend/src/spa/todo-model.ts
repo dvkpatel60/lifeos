@@ -2,6 +2,7 @@ export const PRIORITIES = { high: 3, medium: 2, low: 1, none: 0 } as const
 export type Priority = keyof typeof PRIORITIES
 export const LIST_COLORS = ['#39e6ad', '#7dbafa', '#f3c969', '#ff9ec4', '#b79cff', '#ff8060']
 export const VIEWS = [
+  {id:'now', name:'Now', hint:'What to do next, most urgent first.'},
   {id:'inbox', name:'Inbox', hint:'Tasks that are not in a list yet.'},
   {id:'today', name:'Today', hint:'Due today, plus anything overdue.'},
   {id:'upcoming', name:'Upcoming', hint:'Everything with a due date, soonest first.'},
@@ -20,6 +21,8 @@ export type Task = {
 }
 export type TaskList = {id:string; name:string; color:string}
 export type HabitOptions = Record<string,{target?:string;skipFriday?:boolean}>
+export type Reason = {code:string; values:{title?:string; days?:number; need?:number; left?:number; dimension?:string}}
+export type Ranked = {id:string; band:string; reason:Reason; blockedBy:string[]; dimensionId:string|null; route:string|null; estimateMinutes:number|null}
 export type Todo = {habitOptions?:HabitOptions; tasks:Task[]; lists:TaskList[]; view:string; sort:Sort}
 
 const record = (value:unknown): Record<string,unknown> => value && typeof value === 'object' ? value as Record<string,unknown> : {}
@@ -50,7 +53,7 @@ export function normalize(value: unknown): Todo {
     const option=record(raw)
     habitOptions[id]={target:text(option.target,150),skipFriday:option.skipFriday===true}
   }
-  return {habitOptions,tasks, lists, view:known ? String(data.view) : 'inbox', sort:SORTS.includes(data.sort as Sort) ? data.sort as Sort : 'smart'}
+  return {habitOptions,tasks, lists, view:known ? String(data.view) : data.view==null ? 'now' : 'inbox', sort:SORTS.includes(data.sort as Sort) ? data.sort as Sort : 'smart'}
 }
 
 // Use UTC for calendar arithmetic only. Today comes from the account timezone.
@@ -85,7 +88,7 @@ export function inView(task:Task, view:string, today:string) {
   if (view === 'inbox') return !task.listId
   if (view === 'today') return !(task.skipFriday && new Date(today).getUTCDay()===5) && !!task.due && task.due <= today
   if (view === 'upcoming') return !!task.due
-  if (view === 'all') return true
+  if (view === 'all' || view === 'now') return true
   return task.listId === view
 }
 export function sortTasks(tasks:Task[], sort:Sort) {
@@ -99,4 +102,25 @@ export function sortTasks(tasks:Task[], sort:Sort) {
     title:(a,b) => a.title.localeCompare(b.title,undefined,{sensitivity:'base'}),
   }
   return [...tasks].sort(compare[sort])
+}
+
+const FOCUS_SIZE = 5
+/**
+ * The few tasks to do now, and the rest. Without a ranking this is the smart order.
+ * Blocked tasks and distant deadlines are never among the first; a task the server has not ranked yet comes last.
+ */
+export function splitNow(tasks:Task[], ranked:Ranked[]|null, today:string) {
+  const ranks = new Map((ranked ?? []).map((row,index)=>[row.id,{row,index}]))
+  const index = (task:Task) => ranks.get(task.id)?.index ?? Number.MAX_SAFE_INTEGER
+  const sorted = sortTasks(tasks,'smart').sort((a,b)=>index(a)-index(b))
+  const friday = new Date(today).getUTCDay()===5
+  const waits = (task:Task) => {
+    const row = ranks.get(task.id)?.row
+    return (friday && !!task.skipFriday) || row?.band==='dormant' || !!row?.blockedBy.length
+  }
+  const focus = sorted.filter(task=>!waits(task)).slice(0,FOCUS_SIZE)
+  const rest = sorted.filter(task=>!focus.includes(task))
+  // Only say that tasks can wait when the ranking supports it.
+  const canWait = !!ranked && rest.every(task=>waits(task) || ['open','approaching'].includes(ranks.get(task.id)?.row.band ?? ''))
+  return {focus,rest,canWait}
 }
