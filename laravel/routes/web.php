@@ -39,7 +39,7 @@ Route::middleware(BrowserAccount::class)->group(function (): void {
     Route::any('/state.php', StateController::class);
     Route::post('/assistant-chat.php/{action}', AssistantChatController::class)->whereIn('action', ['message', 'apply', 'cancel']);
     Route::get('/time-logs.php', TimeLogsController::class);
-    Route::post('/time-logs.php/{action}', TimeLogsController::class)->whereIn('action', ['start', 'switch', 'stop']);
+    Route::post('/time-logs.php/{action}', TimeLogsController::class)->whereIn('action', ['start', 'switch', 'stop', 'session']);
     Route::match(['PATCH', 'DELETE'], '/time-logs.php/{entry}', TimeLogsController::class)->whereUuid('entry');
     Route::any('/agent-tokens.php', AgentTokensController::class);
     Route::any('/attachments.php', AttachmentsController::class);

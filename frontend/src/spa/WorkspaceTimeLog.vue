@@ -139,6 +139,7 @@ onMounted(()=>{
   ready.value=true
   tick=window.setInterval(update,1000)
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!busy.value)void load()},{signal:life.signal})
+  window.addEventListener('lifeos-time-logged',()=>{if(!busy.value)void load()},{signal:life.signal})
   void load()
 })
 onBeforeUnmount(()=>{life.abort();clearInterval(tick);dialog.value?.close()})

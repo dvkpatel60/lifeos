@@ -6,7 +6,7 @@ import { FOCUS_KEY, FOCUS_MODES, completeInterval, defaultLengths, maximumLength
 const emit=defineEmits<{timer:[string]}>()
 type Revision=string|null
 type FocusStorage={
-  getItem(key:string):string|null;getRevision(key:string):Revision
+  getItem(key:string):string|null;getRevision(key:string):Revision;csrfToken():Promise<string>
   writeChecked(key:string,value:string,expected:Revision):Promise<string>
 }
 const browser=window as unknown as Window & {
@@ -77,6 +77,24 @@ function commit(next:FocusState){
   pending.value=next
   void persist()
 }
+const LOG_RETRY=30000
+let unlogged:{title:string;minutes:number;ended_at:string}[]=[],logging=false,retry:ReturnType<typeof setTimeout>|undefined
+/** The server adds only time that is not logged yet, so trying again never counts a session twice. */
+async function logSessions(){
+  const storage=browser.appStorage
+  if(!storage||logging||disposed||!unlogged.length)return
+  logging=true;clearTimeout(retry)
+  try{
+    while(unlogged.length){
+      const response=await fetch('/time-logs.php/session',{method:'POST',cache:'no-store',redirect:'error',body:JSON.stringify(unlogged[0]),
+        headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-Token':await storage.csrfToken()}})
+      if(!response.ok&&response.status!==422)throw new Error('Time logging is unavailable')
+      unlogged=unlogged.slice(1)
+    }
+    window.dispatchEvent(new Event('lifeos-time-logged'))
+  }catch{if(!disposed)retry=setTimeout(logSessions,LOG_RETRY)}
+  finally{logging=false}
+}
 function tick(){
   now.value=Date.now()
   if(!ready.value||conflict.value)return
@@ -87,6 +105,10 @@ function tick(){
     next.history.some(item=>item.day===day(now.value))?'Break complete. Ready for another session?':
     'Break complete. Breaks don’t count as focus time; start a Pomodoro to log minutes.'
   commit(next)
+  if(state.mode==='focus'&&state.deadline!==null){
+    unlogged=[...unlogged,{title:t('Focus session'),minutes:state.lengths.focus,ended_at:new Date(state.deadline).toISOString()}]
+    void logSessions()
+  }
 }
 function chooseMode(mode:FocusMode){
   if(sessionProgress.value&&!confirm(t('Switch intervals and discard progress on this interval?')))return
@@ -130,7 +152,7 @@ onBeforeUnmount(()=>{
   disposed=true
   window.removeEventListener('app-storage-change',adopt)
   document.removeEventListener('visibilitychange',tick)
-  clearInterval(timer);emit('timer','')
+  clearInterval(timer);clearTimeout(retry);emit('timer','')
 })
 </script>
 <template>
