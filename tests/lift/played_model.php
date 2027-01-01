@@ -5,6 +5,21 @@ header('Content-Type: application/json');
 if (str_ends_with($_SERVER['REQUEST_URI'], '/models')) exit(json_encode(['data' => [['id' => 'played']]]));
 
 $messages = json_decode(file_get_contents('php://input'), true)['messages'];
+
+// The planner asks for one JSON object at a time; the start of its instructions says which.
+$inputs = ['dimension_id' => 'finance', 'consequence' => 3, 'estimate_minutes' => 90, 'lead_days' => 14];
+$step = static fn (string $action, int $minutes) => ['action' => $action, 'minutes' => $minutes, 'payoff' => 'One part is done', 'watch_out' => '', 'done_when' => 'It is in the folder', 'route' => 'you'];
+$written = ['summary' => 'File on time and keep the proof.', 'steps' => [$step('Collect the slips', 10), $step('Fill in the return', 60), $step('Send it and save the confirmation', 20)]] + $inputs;
+$planner = [
+    'Decide whether' => ['trivial' => false, 'discipline' => 'tax', 'shopping' => '', 'reason' => 'It has several parts.'] + $inputs,
+    'Prepare what' => ['disciplines' => ['Tax'], 'expert_checks' => ['Unclaimed credits'], 'only_user_knows' => [], 'look_up' => ['The filing deadline'], 'searches' => [], 'source_standard' => 'The tax office', 'stakes' => 'A late fee', 'questions' => []],
+    'Write a short plan' => $written,
+    'Check and improve' => $written,
+];
+foreach ($planner as $start => $answer) {
+    if (str_starts_with($messages[0]['content'], $start)) exit(json_encode(['choices' => [['message' => ['role' => 'assistant', 'content' => json_encode($answer)]]], 'usage' => ['prompt_tokens' => 1000, 'completion_tokens' => 500]]));
+}
+
 $users = array_values(array_filter($messages, static fn ($message) => $message['role'] === 'user'));
 $asked = json_encode(end($users)['content']);
 $last = end($messages);

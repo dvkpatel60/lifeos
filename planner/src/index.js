@@ -8,26 +8,32 @@ import { runOnce } from './worker.js'
 
 const POLL = 30000
 const SLOW_POLL = 300000
+/** What the owner can do about a result. */
+const HELP = { off: 'Planning is off. Turn it on in LifeOS, Settings, Planner.', no_provider: 'The AI provider of the planner was removed. Choose one in LifeOS, Settings, Planner.', limit: 'The monthly limit of the planner is reached.' }
+/** Longer than any other request to LifeOS, because an AI model answers within it. */
+const TIMEOUT = 120000
 const log = message => console.log(new Date().toISOString(), message)
 
 async function main() {
   const config = readConfig()
-  if (!config.enabled) return log('The planner is off. Set PLANNER_ENABLED=on to use it.')
-  const state = openState({ dir: config.stateDir, limit: config.limit })
+  const state = openState({ dir: config.stateDir })
   const stop = new AbortController()
   for (const name of ['SIGINT', 'SIGTERM']) process.once(name, () => stop.abort())
   const isStopped = () => stop.signal.aborted || state.stopRequested()
   try {
-    const client = createClient({ baseUrl: config.baseUrl, token: config.token })
-    const ask = createModel({ config, state, isStopped, signal: stop.signal })
+    const client = createClient({ baseUrl: config.baseUrl, token: config.token, timeoutMs: TIMEOUT })
+    const ask = createModel({ client, isStopped, signal: stop.signal })
     const once = process.argv.includes('--once')
-    log(`Planner started. Spent this month: $${state.spent().toFixed(4)} of $${config.limit}.`)
+    log('Planner started.')
     let last = ''
     while (!stop.signal.aborted) {
       let result
       try { result = await runOnce({ client, ask, state, config, isStopped }) }
-      catch (error) { result = `error ${error.code ?? error.name}` }
-      if (result !== last || ['planned', 'asked'].includes(result)) log(`${result}; spent $${state.spent().toFixed(4)}`)
+      catch (error) {
+        if (['unauthorized', 'scope_required'].includes(error.code)) throw new ConfigError('LifeOS refused PLANNER_TOKEN. In Settings, Agents, add an agent that can plan with your AI and use its token.')
+        result = `error ${error.code ?? error.name}`
+      }
+      if (result !== last || ['planned', 'asked'].includes(result)) log(HELP[result] ?? result)
       last = result
       if (once) break
       if (!['planned', 'asked', 'taken', 'gone'].includes(result)) await wait(['idle', 'off'].includes(result) ? POLL : SLOW_POLL, undefined, { signal: stop.signal }).catch(() => {})
@@ -39,4 +45,4 @@ main().catch(error => {
   // Other errors may quote a request; the name is enough to look into it.
   console.error(error instanceof ConfigError || /planner/i.test(error.message) ? error.message : `The planner stopped: ${error.name}`)
   process.exitCode = 1
-})
+}).finally(() => process.exit())

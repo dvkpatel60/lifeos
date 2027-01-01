@@ -214,6 +214,14 @@ try {
     playbook_save($v8, ['discipline' => 'Tax', 'expert_checks' => array_fill(0, 12, str_repeat('é', 300)), 'look_up' => array_fill(0, 12, str_repeat('😀', 300))]);
     check(playbook_save($v8, ['discipline' => 'tax', 'expert_checks' => ['Credits']])['version'] === 2 && count(playbooks_list($v8)) === 1, 'MySQL keeps one playbook per discipline');
 
+    require_once dirname(__DIR__) . '/lib/planner_ai.php';
+    planner_reserve($v8, '2027-01', 600, 1000);
+    try { planner_reserve($v8, '2027-01', 401, 1000); throw new LogicException('Limit passed'); }
+    catch (ApiException $error) { check($error->errorCode === 'planner_limit', 'MySQL keeps the monthly limit'); }
+    planner_settle($v8, '2027-01', 600, 0);
+    planner_reserve($v8, '2027-01', 1000, 1000);
+    check((int) $v8->query('SELECT spent_micros FROM planner_spending')->fetchColumn() === 1000, 'MySQL replaces a booking with the real cost');
+
     $db->exec('INSERT INTO schema_migrations (version) VALUES (99)');
     try { life_os_migrate($db); throw new LogicException('Future schema accepted'); }
     catch (RuntimeException $error) { check(str_contains($error->getMessage(), 'newer'), 'Future schemas rejected'); }

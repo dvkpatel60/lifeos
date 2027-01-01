@@ -4,9 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { ConfigError, readConfig } from '../src/config.js'
-import { createModel, worstSearchCost } from '../src/model.js'
 import { planTodo } from '../src/plan.js'
-import { openState } from '../src/state.js'
 import { rankOffers, readShopping, researchShopping, validOffers } from '../src/shopping.js'
 
 const shopping = readShopping({ region: 'Testland', currency: 'cad', hour_value: 30, stores: [{ name: 'Alpha', domain: 'alpha.example' }, { name: 'Beta', domain: 'beta.example/ca', travel_minutes: 20, travel_cost: 2 }] })
@@ -23,9 +21,9 @@ const todo = { title: 'Buy a desk', notes: 'For my flat', due: '', subtasks: [] 
 
 test('only results of the chosen stores reach the model, and the total decides the order', async () => {
   let asked, phrase
-  const search = async (model, text, domains) => { phrase = text; assert.deepEqual(domains, ['alpha.example', 'beta.example/ca']); return [...pages, pages[0]] }
-  const ask = async (model, system, input, validate) => { asked = input; return validate({ offers: [a, b] }) }
-  const { offers, report, sources } = await researchShopping({ ask, search, model: 'm', phrase: 'desk 120 cm', todo, shopping, now: Date.UTC(2027, 0, 5) })
+  const search = async (text, domains) => { phrase = text; assert.deepEqual(domains, ['alpha.example', 'beta.example/ca']); return [...pages, pages[0]] }
+  const ask = Object.assign(async (system, input, validate) => { asked = input; return validate({ offers: [a, b] }) }, { search })
+  const { offers, report, sources } = await researchShopping({ ask, phrase: 'desk 120 cm', todo, shopping, now: Date.UTC(2027, 0, 5) })
   assert.equal(phrase, 'desk 120 cm price Testland', 'the search engine does not see the todo')
   assert.deepEqual(asked.results.map(item => item.store), ['Alpha', 'Beta'])
   // Beta costs more on the label, but less with the trip: 1310 + 2 + 20 minutes at 30 an hour.
@@ -48,7 +46,7 @@ test('an unknown delivery cost is never ranked as the cheapest', () => {
 })
 
 test('says so when nothing reliable is found', async () => {
-  const none = await researchShopping({ ask: () => assert.fail('nothing to read'), search: async () => pages.slice(2), model: 'm', phrase: 'desk', todo, shopping })
+  const none = await researchShopping({ ask: Object.assign(() => assert.fail('nothing to read'), { search: async () => pages.slice(2) }), phrase: 'desk', todo, shopping })
   assert.match(none.report, /nothing reliable found on .* at Alpha, Beta\./)
   assert.deepEqual([none.offers, none.sources], [[], []])
 })
@@ -56,32 +54,21 @@ test('says so when nothing reliable is found', async () => {
 test('a plan for a purchase holds checked prices with their sources', async () => {
   const inputs = { dimension_id: 'rest', consequence: 1, estimate_minutes: 60, lead_days: 3 }, step = { action: 'Order Desk B for 1310.00 CAD', minutes: 10, payoff: 'It arrives', watch_out: '', done_when: 'Order confirmed', route: 'you' }
   const answers = [{ trivial: false, discipline: 'furniture', shopping: 'desk 120 cm', reason: 'r', ...inputs }, { offers: [a, b] }, { summary: 'Buy Desk B.', ...inputs, steps: [step, step, step] }, { summary: 'Buy Desk B.', ...inputs, steps: [step, step, step] }]
-  const ask = Object.assign(async (model, system, input, validate) => validate(answers.shift()), { search: async () => pages })
-  const { proposal, report } = await planTodo({ ask, models: {}, detail: { todo, plan: {}, activity: [] }, today: '2027-01-05', shopping, useBrief: false })
+  const ask = Object.assign(async (system, input, validate) => validate(answers.shift()), { search: async () => pages })
+  const { proposal, report } = await planTodo({ ask, detail: { todo, plan: {}, activity: [] }, today: '2027-01-05', shopping, research: { region: '' }, useBrief: false })
   assert.equal(proposal.sources.length, 2)
   assert.match(report, /^Buy Desk B\.\n\nPrices found on/)
   answers.push({ trivial: false, discipline: 'furniture', shopping: 'desk 120 cm', reason: 'r', ...inputs }, { summary: 's', ...inputs, steps: [step, step, step] })
-  await assert.rejects(planTodo({ ask, models: {}, detail: { todo, plan: {}, activity: [] }, today: '2027-01-05', useBrief: false }), /looking it up/, 'without a list of stores there are no prices')
+  await assert.rejects(planTodo({ ask, detail: { todo, plan: {}, activity: [] }, today: '2027-01-05', useBrief: false }), /looking it up/, 'without a list of stores there are no prices')
 })
 
-test('a search is booked, limited to the stores and sent without the todo', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'planner-')), file = join(dir, 'shopping.json')
-  const env = { PLANNER_TOKEN: 'lifeos_agent_x', PLANNER_MODEL: 'm', PLANNER_MONTHLY_LIMIT_USD: '1', PLANNER_PRICE_INPUT: '1', PLANNER_PRICE_OUTPUT: '4', PLANNER_SHOPPING_FILE: file }
-  const state = openState({ dir, limit: 1 })
+test('the list of stores is checked', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'planner-')), file = join(dir, 'shopping.json'), env = { PLANNER_TOKEN: 'lifeos_agent_x', PLANNER_SHOPPING_FILE: file }
   try {
     assert.equal(readConfig(env).shopping, null)
     writeFileSync(file, readFileSync(new URL('../shopping.example.json', import.meta.url)))
-    const config = readConfig(env)
-    assert.ok(config.shopping.stores.length >= 4)
-    assert.throws(() => readConfig({ ...env, PLANNER_AI_BASE_URL: 'https://api.example.com/v1' }), ConfigError)
-    const sent = [], replies = [{ usage: { prompt_tokens: 5, completion_tokens: 5 } }, { usage: { cost: 0.02 } }]
-    const { search } = createModel({ config, state, isStopped: () => false, fetchImpl: async (url, options) => { sent.push(JSON.parse(options.body)); return Response.json({ choices: [{ message: { content: 'x', annotations: [{ type: 'url_citation', url_citation: { url: 'https://a.example', title: 'T', content: 'C' } }, { type: 'file' }] } }], ...replies.shift() }) } })
-    assert.deepEqual(await search('m', 'desk', ['a.example']), [{ url: 'https://a.example', title: 'T', text: 'C' }])
-    assert.equal(state.spent(), worstSearchCost(config.prices), 'without a reported cost the booking stays')
-    await search('m', 'desk', ['a.example'])
-    assert.ok(Math.abs(state.spent() - worstSearchCost(config.prices) - 0.02) < 1e-9)
-    assert.deepEqual([sent[0].messages, sent[0].plugins[0].include_domains, sent[0].plugins[0].engine], [[{ role: 'user', content: 'desk' }], ['a.example'], 'exa'])
+    assert.ok(readConfig(env).shopping.stores.length >= 4)
     writeFileSync(file, '{"region":"x","currency":"CAD","stores":[{"name":"x","domain":"https://x"}]}')
-    assert.throws(() => readConfig(env), /domain/)
-  } finally { state.close(); rmSync(dir, { recursive: true }) }
+    assert.throws(() => readConfig(env), ConfigError)
+  } finally { rmSync(dir, { recursive: true }) }
 })

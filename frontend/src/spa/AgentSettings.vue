@@ -7,10 +7,12 @@ type Agent = {id:string; name:string; scopes:string[]; created_at:number; expire
 const browser = window as unknown as {appStorage:{csrfToken():Promise<string>}; lifeOsI18n:{locale():string}}
 const agents = shallowRef<Agent[]>([])
 const loaded = ref(false), busy = ref(false), error = ref(''), copied = ref('')
-const name = ref(''), access = ref<'work'|'read'>('work'), days = ref(90)
+const name = ref(''), access = ref<'work'|'read'|'plan'>('work'), days = ref(90)
 /** Shown once: the server keeps only a hash of it. */
 const created = ref<{name:string; token:string}|null>(null)
 const tokenField = ref<HTMLInputElement>()
+const SCOPES = {read:['todos:read'],work:['todos:read','todos:agent'],plan:['todos:read','todos:agent','ai:plan']}
+const can = (agent:Agent) => agent.scopes.includes('ai:plan') ? 'Can plan with your AI' : agent.scopes.includes('todos:agent') ? 'Can read and work' : 'Can only read'
 // Revoked and expired agents can do nothing anymore, so they need no row.
 const active = computed(()=>agents.value.filter(agent=>!agent.revoked_at && agent.expires_at>Date.now()))
 const date = (time:number) => new Date(time).toLocaleDateString(browser.lifeOsI18n.locale(),{year:'numeric',month:'short',day:'numeric'})
@@ -33,7 +35,7 @@ async function run(message:string, work:()=>Promise<void>) {
 }
 const load = () => run('Could not load agents.',async()=>{ agents.value = await request<Agent[]>('GET'); loaded.value = true })
 const create = () => run('Could not add the agent.',async()=>{
-  const {token,...agent} = await request<Agent&{token:string}>('POST','',{name:name.value.trim(),expires_in_days:days.value,scopes:access.value==='work'?['todos:read','todos:agent']:['todos:read']})
+  const {token,...agent} = await request<Agent&{token:string}>('POST','',{name:name.value.trim(),expires_in_days:days.value,scopes:SCOPES[access.value]})
   agents.value = [agent,...agents.value]
   created.value = {name:agent.name,token}; copied.value = ''; name.value = ''
   void nextTick(()=>tokenField.value?.focus())
@@ -64,7 +66,7 @@ onMounted(load)
     <ul v-if="active.length" class="agents" :aria-label="t('Connected agents')">
       <li v-for="agent in active" :key="agent.id">
         <div><strong><bdi data-i18n-skip>{{agent.name}}</bdi></strong>
-          <small>{{t(agent.scopes.includes('todos:agent') ? 'Can read and work' : 'Can only read')}} · {{agent.last_used_at ? t('Last used {date}',{date:date(agent.last_used_at)}) : t('Never used')}} · {{t('Expires {date}',{date:date(agent.expires_at)})}}</small></div>
+          <small>{{t(can(agent))}} · {{agent.last_used_at ? t('Last used {date}',{date:date(agent.last_used_at)}) : t('Never used')}} · {{t('Expires {date}',{date:date(agent.expires_at)})}}</small></div>
         <button type="button" class="secondary" :disabled="busy" :aria-label="t('Revoke {name}',{name:agent.name})" @click="revoke(agent)">{{t('Revoke')}}</button>
       </li>
     </ul>
@@ -86,9 +88,10 @@ onMounted(load)
       <label for="agentName">{{t('Agent name')}}</label>
       <input id="agentName" v-model="name" maxlength="100" required autocomplete="off" :placeholder="t('For example, Claude on my laptop')">
       <div class="form-grid">
-        <div><label for="agentAccess">{{t('Access')}}</label><select id="agentAccess" v-model="access"><option value="work">{{t('Read and work on todos')}}</option><option value="read">{{t('Only read todos')}}</option></select></div>
+        <div><label for="agentAccess">{{t('Access')}}</label><select id="agentAccess" v-model="access"><option value="work">{{t('Read and work on todos')}}</option><option value="read">{{t('Only read todos')}}</option><option value="plan">{{t('Plan with your AI (for the planner)')}}</option></select></div>
         <div><label for="agentDays">{{t('Expires after')}}</label><select id="agentDays" v-model.number="days"><option v-for="count in [30,90,365]" :key="count" :value="count">{{t('{count} days',{count:number(count)})}}</option></select></div>
       </div>
+      <p v-if="access==='plan'" class="hint">{{t('Only for the planner. It can use the AI provider and the monthly limit you choose under Planner.')}}</p>
       <div class="form-footer"><p></p><button type="submit" class="primary" :disabled="busy||!name.trim()">{{t('Add agent')}}</button></div>
     </form>
     <p v-if="error" class="status error" role="alert">{{error}}</p>

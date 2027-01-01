@@ -22,14 +22,33 @@ export const list = (value, name, min, max) => {
 }
 const texts = (value, name, max) => list(value ?? [], name, 0, max).map(item => text(item, name, 300))
 
-/** The planner cannot look anything up yet, so an address, price or rate could only come from the model's memory. */
-const FROM_MEMORY = /https?:\/\/|www\.|[$€£]\s?\d|\d\s?(?:[$€£%]|(?:USD|CAD|EUR|GBP|dollars|percent)\b)/i
+/** Lower case with single spaces, to find a quote in a page. */
+export const flat = value => value.replace(/\s+/g, ' ').trim().toLowerCase()
+/** All numbers in a text, whatever separators it uses: 1,310.00 and 1310 are the same. */
+export const numbers = value => [...value.matchAll(/\d[\d.,]*/g)].map(([match]) => {
+  const clean = match.replace(/[.,]+$/, '')
+  return Number(/[.,]\d{1,2}$/.test(clean) ? clean.replace(/[.,](?=\d{3})/g, '').replace(',', '.') : clean.replace(/[.,]/g, ''))
+})
+
+const LINK = /(?:https?:\/\/|www\.)[^\s)"]*/gi
+const AMOUNT = /[$€£]\s?\d[\d.,]*|\d[\d.,]*\s?(?:[$€£%]|(?:USD|CAD|EUR|GBP|dollars|percent)\b)/gi
+/** An address, price or rate that the user did not write and that was not looked up can only come from the model's memory. */
 function fromTodo(answer, source) {
+  const known = numbers(source)
   for (const value of Object.values(answer).flat(2)) {
-    const found = typeof value === 'object' && value ? null : String(value).match(FROM_MEMORY)
-    if (found && !source.includes(found[0])) throw new Error(`Do not state links, prices or rates ("${found[0]}"). Make looking it up a step instead.`)
+    if (typeof value === 'object' && value) continue
+    const invented = String(value).match(LINK)?.find(link => !source.includes(link.replace(/[.,;:]+$/, '')))
+      ?? String(value).match(AMOUNT)?.find(amount => !numbers(amount).every(number => known.includes(number)))
+    if (invented) throw new Error(`Do not state links, prices or rates ("${invented}"). Make looking it up a step instead.`)
   }
   return answer
+}
+
+/** A search engine sees these, so nothing that could identify a person. */
+const phrase = value => {
+  const clean = text(value, 'searches', 120)
+  if (/\S@\S|\d{5,}/.test(clean)) throw new Error('"searches" must not contain addresses, account numbers or anything else personal.')
+  return clean
 }
 
 const inputs = value => ({
@@ -51,6 +70,7 @@ export const validBrief = source => value => fromTodo({
   look_up: texts(value.look_up, 'look_up', 6),
   source_standard: text(value.source_standard, 'source_standard', 300),
   stakes: text(value.stakes, 'stakes', 300),
+  searches: list(value.searches ?? [], 'searches', 0, 3).map(phrase),
   questions: list(value.questions ?? [], 'questions', 0, 2).map(item => ({ question: text(item?.question, 'question', 400), suggested: text(item.default, 'default', 200) })),
 }, source)
 

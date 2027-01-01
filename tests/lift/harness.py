@@ -3,6 +3,8 @@
 import glob
 import json
 import os
+import subprocess
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -143,9 +145,11 @@ class App:
 
     def measure(self, job):
         """Runs one way of doing a job and returns what it cost."""
-        self.work = Work()
+        self.work = done = Work()
         job()
-        return self.work
+        # What a scenario does afterwards, such as checking the result, is not part of the job.
+        self.work = Work()
+        return done
 
     def page_errors(self):
         return [entry["message"][:200] for entry in self.driver.get_log("browser")
@@ -167,6 +171,16 @@ class Agent:
                 return json.load(response)["data"]
         except urllib.error.HTTPError as error:
             raise AssertionError(f"agent {path} answered {error.code}: {error.read()[:200]}") from None
+
+
+def run_planner(app, token):
+    """One round of the real planner, with its own token and nothing else of this machine."""
+    folder = os.path.join(os.path.dirname(__file__), "..", "..", "planner")
+    with tempfile.TemporaryDirectory() as state:
+        env = {"PATH": os.environ["PATH"], "LIFEOS_BASE_URL": app.base, "PLANNER_TOKEN": token, "PLANNER_STATE_DIR": state,
+               "PLANNER_SHOPPING_FILE": os.path.join(state, "none.json")}
+        done = subprocess.run(["node", "src/index.js", "--once"], cwd=folder, env=env, capture_output=True, text=True, timeout=60, check=False)
+    return done.stdout + done.stderr
 
 
 def label(item):

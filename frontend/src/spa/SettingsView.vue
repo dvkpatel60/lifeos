@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import AgentSettings from './AgentSettings.vue'
 import AiSettings from './AiSettings.vue'
+import PlannerSettings from './PlannerSettings.vue'
 import { featureAi } from './workspace-ai'
 import { ref } from 'vue'
 import { useSettings } from './useSettings'
@@ -28,6 +29,7 @@ const { hasDraft, t, number, view, sections, travel, theme, preferences, waiting
       </section>
       <AiSettings v-if="active" :t="t" :number="number" />
       <AgentSettings v-if="active" :t="t" :number="number" />
+      <PlannerSettings v-if="active" :t="t" :number="number" />
       <section class="settings-card" id="email" aria-labelledby="emailTitle"><header class="section-heading"><span class="section-number" aria-hidden="true">02</span><div><h2 id="emailTitle">Email summary</h2><p>Your recent inbox and a daily summary on the Overview.</p></div></header>
         <form id="mailForm" autocomplete="off" novalidate @submit.prevent="saveMail">
           <h3 class="form-subhead">Mailbox</h3>
