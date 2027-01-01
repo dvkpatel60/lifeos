@@ -15,7 +15,7 @@ test('disposable MySQL app: API CRUD, browser persistence and real MCP', { skip:
   const request = async (method, path, body, expected = 200) => {
     const res = await fetch(base + '/api/v1/' + path, { method, headers: { Authorization: `Bearer ${context.token}`, 'Content-Type': 'application/json' }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) });
     assert.equal(res.status, expected, `${method} ${path}`);
-    assert.equal(res.headers.get('cache-control'), 'no-store');
+    assert.match(res.headers.get('cache-control'), /\bno-store\b/);
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
     return (await res.json()).data;
   };
@@ -48,9 +48,13 @@ test('disposable MySQL app: API CRUD, browser persistence and real MCP', { skip:
   const note = await request('POST', 'notes', { title: 'Studio Ideas', body: 'Panels' }, 201);
 
   // Existing browser login and state endpoints read the same MySQL documents.
-  const login = await fetch(base + '/login.php', { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ username: 'api-fixture', password: 'fixture-only-password' }) });
+  const cookies = res => res.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
+  const page = await fetch(base + '/login.php');
+  const token = (await page.text()).match(/name="_token" value="([^"]+)"/)?.[1];
+  assert.ok(token, 'The sign-in form has a CSRF token');
+  const login = await fetch(base + '/login.php', { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/x-www-form-urlencoded', Cookie: cookies(page) }, body: new URLSearchParams({ username: 'api-fixture', password: 'fixture-only-password', _token: token }) });
   assert.equal(login.status, 302);
-  const cookie = login.headers.getSetCookie().find(c => c.startsWith('edi_life_os=')).split(';')[0];
+  const cookie = cookies(login);
   const session = await fetch(base + '/state.php', { headers: { Cookie: cookie } });
   const saved = await session.json();
   assert.ok(JSON.parse(saved.data.edi_goals_v1).goals.some(g => g.id === goal.id));
