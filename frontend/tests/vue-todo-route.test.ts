@@ -2,7 +2,8 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import TodoRoute from '../src/spa/TodoRoute.vue'
 import { hasReloadDraft } from '../src/spa/reload-guard'
-import { inView, normalize, nextDue, type Todo } from '../src/spa/todo-model'
+import { inView, normalize, nextDue, splitNow, type Ranked, type Todo } from '../src/spa/todo-model'
+import { reasonText } from '../src/spa/useTodoRanking'
 
 // Visual parity is exercised by Chromium against the production CSS.
 vi.mock('../../public_html/todo/static/style.css?raw', () => ({default:''}))
@@ -161,5 +162,124 @@ describe('Vue Todo route',()=>{
     await wrapper.setProps({taskId:undefined})
     expect(wrapper.get('#taskDetail').attributes('hidden')).toBeDefined()
     expect(write).not.toHaveBeenCalled()
+  })
+})
+
+describe('Now view',()=>{
+  const task=(id:string,fields={})=>({...seed('Task '+id),id,...fields})
+  const row=(id:string,fields:Partial<Ranked>={}):Ranked=>({id,band:'open',reason:{code:'open',values:{}},blockedBy:[],dimensionId:null,route:null,estimateMinutes:null,...fields})
+  const answer=(tasks:Ranked[])=>({ok:true,json:async()=>({data:{tasks}})})
+  const titles=(selector:string)=>wrapper.findAll(selector+' .task-title').map(item=>item.text())
+  const use=(tasks:object[],extra={})=>{raw=JSON.stringify({tasks,lists:[],view:'now',sort:'smart',...extra})}
+
+  it('is where new users start, and keeps saved views',()=>{
+    expect(normalize(null).view).toBe('now')
+    expect(normalize({tasks:[]}).view).toBe('now')
+    expect(normalize({view:'today'}).view).toBe('today')
+    expect(normalize({view:'deleted-list'}).view).toBe('inbox')
+  })
+  it('follows the server order and explains each task',async()=>{
+    use([task('a',{due:'2026-03-20'}),task('b'),task('c'),task('d')])
+    const fetcher=vi.fn(async(..._:unknown[])=>answer([
+      row('c',{band:'start_now',estimateMinutes:240,reason:{code:'start_now',values:{need:42,left:42}}}),
+      row('a',{band:'at_risk',reason:{code:'due_today',values:{}}}),
+      row('d',{band:'dormant',reason:{code:'dormant',values:{left:90}}}),
+      row('b',{band:'start_now',blockedBy:['c'],reason:{code:'blocked',values:{title:'Task c'}}}),
+    ]))
+    vi.stubGlobal('fetch',fetcher)
+    await open()
+    expect(fetcher.mock.calls[0][0]).toBe('/todo-plans.php')
+    expect(titles('#nowList')).toEqual(['Task c','Task a'])
+    expect(wrapper.get('#nowList .task-reason').text()).toBe('Start now: needs 42 days, 42 left')
+    expect(wrapper.get('#nowList .task').text()).toContain('240 min')
+    expect(titles('#restSection')).toEqual(['Task d','Task b'])
+    expect(wrapper.get('#restSection summary').text()).toBe('2 things can wait')
+    expect(wrapper.get('#restSection').attributes('open')).toBeUndefined()
+    expect(wrapper.find('.rank-note').exists()).toBe(false)
+  })
+  it('falls back to the smart order and can retry',async()=>{
+    use([task('late',{due:'2026-04-02'}),task('soon',{due:'2026-03-21'})])
+    const fetcher=vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue(answer([row('late'),row('soon')]))
+    vi.stubGlobal('fetch',fetcher)
+    await open()
+    expect(titles('#nowList')).toEqual(['Task soon','Task late'])
+    expect(wrapper.find('.task-reason').exists()).toBe(false)
+    await wrapper.get('.rank-note button').trigger('click'); await flushPromises()
+    expect(titles('#nowList')).toEqual(['Task late','Task soon'])
+    expect(wrapper.find('.rank-note').exists()).toBe(false)
+  })
+  it('ranks again after adding and completing a task, only in this view',async()=>{
+    use([task('a')])
+    const fetcher=vi.fn(async()=>answer([row('a')]))
+    vi.stubGlobal('fetch',fetcher)
+    await open()
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    await wrapper.get('#quickTitle').setValue('New one')
+    await wrapper.get('#quickAdd').trigger('submit'); await flushPromises()
+    expect(fetcher).toHaveBeenCalledTimes(2)
+    expect(titles('#nowList')).toEqual(['Task a','New one'])
+    expect(wrapper.get('#toast').text()).toBe('Task added')
+    await wrapper.get('#nowList [data-toggle]').setValue(true); await flushPromises()
+    expect(fetcher).toHaveBeenCalledTimes(3)
+    expect(titles('#nowList')).toEqual(['New one'])
+    await wrapper.get('[data-view="inbox"]').trigger('click'); await flushPromises()
+    const before=fetcher.mock.calls.length
+    await wrapper.get('#taskList [data-toggle]').setValue(true); await flushPromises()
+    expect(fetcher).toHaveBeenCalledTimes(before)
+  })
+  it('ignores an older answer that arrives late',async()=>{
+    use([task('a'),task('b')])
+    let finish=(_:unknown)=>{}
+    const fetcher=vi.fn().mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve})).mockResolvedValue(answer([row('b'),row('a')]))
+    vi.stubGlobal('fetch',fetcher)
+    await open()
+    expect(wrapper.get('.rank-note').text()).toBe('Ranking your tasks…')
+    await wrapper.get('#quickTitle').setValue('New one')
+    await wrapper.get('#quickAdd').trigger('submit'); await flushPromises()
+    finish(answer([row('a'),row('b')])); await flushPromises()
+    expect(titles('#nowList').slice(0,2)).toEqual(['Task b','Task a'])
+  })
+  it('ranks again when the account day changes',async()=>{
+    vi.useFakeTimers({toFake:['setInterval','clearInterval']})
+    try {
+      use([task('a')])
+      const fetcher=vi.fn(async()=>answer([row('a')]))
+      vi.stubGlobal('fetch',fetcher)
+      await open()
+      vi.advanceTimersByTime(60000); await flushPromises()
+      expect(fetcher).toHaveBeenCalledTimes(1)
+      vi.stubGlobal('lifeOsDates',{localDate:()=>new Date(2026,2,21,0,1)})
+      vi.advanceTimersByTime(60000); await flushPromises()
+      expect(fetcher).toHaveBeenCalledTimes(2)
+    } finally { vi.useRealTimers() }
+  })
+  it('shows at most five tasks and never calls an urgent one able to wait',()=>{
+    const many=normalize({tasks:['1','2','3','4','5','6'].map(id=>task(id))}).tasks
+    const urgent=splitNow(many,many.map(item=>row(item.id,{band:'overdue'})),'2026-03-19')
+    expect([urgent.focus.length,urgent.rest.length,urgent.canWait]).toEqual([5,1,false])
+    expect(splitNow(many,many.map(item=>row(item.id)),'2026-03-19').canWait).toBe(true)
+    expect(splitNow(many,null,'2026-03-19').canWait).toBe(false)
+    const friday=normalize({tasks:[task('1',{repeat:'Daily',skipFriday:true,due:'2026-03-19'})]}).tasks
+    expect(splitNow(friday,null,'2026-03-20').focus).toEqual([])
+  })
+  it('says so when everything can wait',async()=>{
+    use([task('a',{due:'2027-03-20'})])
+    vi.stubGlobal('fetch',vi.fn(async()=>answer([row('a',{band:'dormant',reason:{code:'dormant',values:{left:365}}})])))
+    await open()
+    expect(wrapper.get('#emptyState').attributes('hidden')).toBeUndefined()
+    expect(wrapper.get('#emptyTitle').text()).toBe('Nothing needs you now')
+    expect(wrapper.get('#restSection summary').text()).toBe('1 thing can wait')
+  })
+  it('words every reason the server can send',()=>{
+    const t=(key:string,params:Record<string,unknown>={})=>key.replace(/\{(\w+)\}/g,(_,token:string)=>String(params[token]))
+    const say=(code:string,values={})=>reasonText(row('a',{reason:{code,values}}),[{id:'health',name:'Health',color:''}],t,String)
+    expect(say('overdue',{days:1})).toBe('Overdue by 1 day')
+    expect(say('at_risk',{need:42,left:3})).toBe('At risk: needs 42 days, 3 left')
+    expect(say('window',{left:0})).toBe('This opportunity ends today')
+    expect(say('window',{left:2})).toBe('This opportunity ends in 2 days')
+    expect(say('below_minimum',{dimension:'health'})).toBe('Below your weekly minimum for Health')
+    expect(say('unblocks',{title:'File taxes'})).toBe('Do this first. It unblocks: File taxes')
+    expect(say('approaching',{left:6})).toBe('Coming up: 6 days left')
+    expect(say('open')).toBe('No due date')
   })
 })

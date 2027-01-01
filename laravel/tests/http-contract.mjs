@@ -46,7 +46,7 @@ async function login(session, username, password, redirect = '/') {
     return (await request('/state.php', { session })).data;
 }
 
-for (const path of ['state.php','users.php','credentials.php','habittify/api.php','kanban.php','finance-obligations.php','notepad-history.php','notepad-shares.php','mail.php','weather.php','attachments.php','time-logs.php']) {
+for (const path of ['state.php','users.php','credentials.php','habittify/api.php','kanban.php','finance-obligations.php','notepad-history.php','notepad-shares.php','mail.php','weather.php','attachments.php','time-logs.php','todo-plans.php']) {
     await request('/' + path, { want: 401 });
 }
 await request('/api/v1/health', { want: 401 });
@@ -136,6 +136,11 @@ await request('/habittify/api.php?route=habits', auth);
 await request('/mail.php?view=settings', auth);
 await request('/notepad-history.php', auth);
 await request('/finance-obligations.php', auth);
+assert(Array.isArray((await request('/todo-plans.php', auth)).data.data.tasks));
+assert.equal((await request('/todo-plans.php', {...auth, method:'POST', want:405})).response.headers.get('allow'), 'GET');
+await request('/todo-plans.php?id=missing', {...auth, want:404});
+await request('/todo-plans.php?id=missing', {session:'owner', method:'PATCH', want:403, body:{estimate_minutes:5}});
+await request('/todo-plans.php?id=missing', {...auth, method:'PATCH', want:404, body:{estimate_minutes:5}});
 await request('/credentials.php', auth);
 assert.equal((await request('/kanban.php', {...auth, want:405})).response.headers.get('allow'), 'POST');
 await request('/mail.php', {session:'owner', method:'POST', want:403, body:{action:'disconnect'}});

@@ -138,6 +138,18 @@ input[type="date"] { height: 34px; padding: 0 10px; border: 1px solid var(--bord
 .task-title { display: block; color: var(--text); font-size: 14px; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; unicode-bidi: plaintext; }
 .task.done .task-title { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--border-strong); }
 .task-desc { display: -webkit-box; margin-top: 3px; color: var(--muted); font-size: 12.5px; line-height: 1.45; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 1; unicode-bidi: plaintext; }
+/* One plain reason per task in the Now view. Colour only repeats what the words say. */
+.task-reason { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; color: var(--text-secondary); font-size: 13px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.task-reason::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--border-strong); }
+.task-reason[data-band="overdue"]::before, .task-reason[data-band="at_risk"]::before { background: var(--danger); }
+.task-reason[data-band="start_now"]::before { background: var(--warn); }
+.task-reason[data-band="approaching"]::before { background: var(--low); }
+#nowList .task { padding: 16px; }
+#nowList .task-title { font-size: 15px; }
+#nowList .task:first-child { padding: 20px 16px; border-color: var(--border-strong); background: var(--surface-3); }
+#nowList .task:first-child.selected { border-color: var(--accent); }
+#nowList .task:first-child .task-title { font-size: 19px; font-weight: 600; line-height: 1.3; }
+.rank-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; color: var(--muted); font-size: 12.5px; }
 .task-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 7px; }
 .task-meta:empty { display: none; }
 .chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px; border: 1px solid var(--border); border-radius: 999px; color: var(--muted); font-size: 12px; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -170,7 +182,8 @@ input[type="date"] { height: 34px; padding: 0 10px; border: 1px solid var(--bord
 .done-section summary::-webkit-details-marker { display: none; }
 .done-section summary > span::before { content: "▸"; display: inline-block; width: 16px; transition: transform .15s; }
 .done-section[open] summary > span::before { transform: rotate(90deg); }
-.done-section .task { opacity: .75; }
+.done-section:not(.rest-section) .task { opacity: .75; }
+.rest-section summary { min-height: 44px; }
 
 /* ── Detail panel ────────────────────────────────────────────── */
 .task-detail { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 18px; max-height: calc(100vh - 150px); padding: 18px; overflow-y: auto; }
