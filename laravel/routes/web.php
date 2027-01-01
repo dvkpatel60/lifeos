@@ -18,6 +18,7 @@ use LifeOS\Http\Controllers\SharedNoteController;
 use LifeOS\Http\Controllers\ObligationsController;
 use LifeOS\Http\Controllers\StateController;
 use LifeOS\Http\Controllers\TimeLogsController;
+use LifeOS\Http\Controllers\TodoHandoffsController;
 use LifeOS\Http\Controllers\TodoPlansController;
 use LifeOS\Http\Controllers\UsersController;
 use LifeOS\Http\Controllers\WeatherController;
@@ -49,6 +50,7 @@ Route::middleware(BrowserAccount::class)->group(function (): void {
     Route::any('/mail.php', MailController::class);
     Route::any('/notepad-history.php', NotepadHistoryController::class);
     Route::any('/notepad-shares.php', NotepadSharesController::class);
+    Route::any('/todo-handoffs.php', TodoHandoffsController::class);
     Route::any('/todo-plans.php', TodoPlansController::class);
     Route::any('/users.php', UsersController::class);
     Route::any('/weather.php', WeatherController::class);

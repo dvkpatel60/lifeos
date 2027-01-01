@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-const LIFE_OS_SCHEMA_VERSION = 10;
+const LIFE_OS_SCHEMA_VERSION = 11;
 
 function life_os_schema_version(PDO $db): int {
     try { return (int) $db->query('SELECT MAX(version) FROM schema_migrations')->fetchColumn(); }
@@ -23,7 +23,7 @@ function life_os_migrate(PDO $db): int {
         $db->exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INT UNSIGNED PRIMARY KEY, applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB');
         $current = life_os_schema_version($db);
         $applied = 0;
-        foreach ([1 => 'life_os_schema_initial', 2 => 'life_os_schema_upgrade', 3 => 'life_os_schema_users', 4 => 'life_os_schema_mail', 5 => 'life_os_schema_notepad_history', 6 => 'life_os_schema_account_owner', 7 => 'life_os_schema_notepad_shares', 8 => 'life_os_schema_ai_connections', 9 => 'life_os_schema_todo_plans', 10 => 'life_os_schema_agent_tokens'] as $version => $migration) {
+        foreach ([1 => 'life_os_schema_initial', 2 => 'life_os_schema_upgrade', 3 => 'life_os_schema_users', 4 => 'life_os_schema_mail', 5 => 'life_os_schema_notepad_history', 6 => 'life_os_schema_account_owner', 7 => 'life_os_schema_notepad_shares', 8 => 'life_os_schema_ai_connections', 9 => 'life_os_schema_todo_plans', 10 => 'life_os_schema_agent_tokens', 11 => 'life_os_schema_todo_handoffs'] as $version => $migration) {
             if ($version <= $current) continue;
             $migration($db);
             $db->prepare('INSERT INTO schema_migrations (version) VALUES (?)')->execute([$version]);
@@ -383,4 +383,37 @@ function life_os_schema_agent_tokens(PDO $db): void
         UNIQUE KEY uniq_agent_token (token_hash),
         INDEX idx_agent_token_user (user_id, created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin");
+}
+
+/** What agents are doing with todos, and the log of it. Like the plans, rows of a deleted todo are ignored when read. */
+function life_os_schema_todo_handoffs(PDO $db): void
+{
+    $options = 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin';
+    $db->exec("CREATE TABLE IF NOT EXISTS todo_handoffs (
+        user_id INT UNSIGNED NOT NULL,
+        todo_id VARCHAR(100) NOT NULL,
+        state ENUM('suggested','ready','working','needs_input','done') NOT NULL,
+        purpose ENUM('work','plan') NOT NULL DEFAULT 'work',
+        title VARCHAR(300) NULL,
+        why VARCHAR(1000) NULL,
+        question VARCHAR(1000) NULL,
+        suggested_answer VARCHAR(500) NULL,
+        agent_name VARCHAR(100) NULL,
+        claim_id CHAR(36) NULL,
+        claim_expires_at BIGINT UNSIGNED NULL,
+        updated_at BIGINT UNSIGNED NOT NULL,
+        PRIMARY KEY (user_id, todo_id),
+        CONSTRAINT todo_handoffs_claim CHECK ((state = 'working') = (claim_id IS NOT NULL) AND (claim_id IS NULL) = (claim_expires_at IS NULL))
+    ) $options");
+    $db->exec("CREATE TABLE IF NOT EXISTS todo_activity (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        user_id INT UNSIGNED NOT NULL,
+        todo_id VARCHAR(100) NOT NULL,
+        author ENUM('agent','user') NOT NULL,
+        agent_name VARCHAR(100) NULL,
+        kind ENUM('progress','question','answer','report','released') NOT NULL,
+        content TEXT NOT NULL,
+        created_at BIGINT UNSIGNED NOT NULL,
+        INDEX idx_todo_activity (user_id, todo_id, id)
+    ) $options");
 }

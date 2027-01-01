@@ -45,9 +45,13 @@ function todo_select(PDO $db, string $sql, array $values = []): array
     return $query->fetchAll(PDO::FETCH_ASSOC);
 }
 
-/** One writer per account at a time, so two requests cannot each add half of a loop. */
+/** One writer per account at a time, so two requests cannot each add half of a loop. Joins a transaction that is already open. */
 function todo_transaction(PDO $db, callable $action): void
 {
+    if ($db->inTransaction()) {
+        $action();
+        return;
+    }
     $db->beginTransaction();
     try {
         if ($db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') todo_select($db, 'SELECT id FROM app_users WHERE id = ? FOR UPDATE');

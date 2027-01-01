@@ -15,6 +15,7 @@ on:
       - 'tests/run-api-integration.sh'
       - 'tests/mysql_fixture.php'
       - 'tests/api_mysql_test.php'
+      - 'tests/todo_handoff_race_test.php'
       - 'tests/state_worker.php'
       - '.github/workflows/laravel-preview.yml'
   workflow_dispatch:

@@ -172,7 +172,7 @@ try {
     // Version 8 gains empty planning tables; saved documents and provider keys stay byte for byte.
     $v8 = database();
     life_os_migrate($v8);
-    $planning = ['todo_plans', 'todo_steps', 'todo_sources', 'todo_dependencies', 'dimension_floors', 'agent_tokens'];
+    $planning = ['todo_plans', 'todo_steps', 'todo_sources', 'todo_dependencies', 'dimension_floors', 'agent_tokens', 'todo_handoffs', 'todo_activity'];
     foreach ($planning as $table) $v8->exec("DROP TABLE $table");
     $v8->exec('DELETE FROM schema_migrations WHERE version >= 9');
     $todos = '{"tasks":[{"id":"a","title":"Caf\u00e9","extra":{}}],"lists":[]}';
