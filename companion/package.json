@@ -1,0 +1,19 @@
+{
+  "name": "lifeos-companion",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Optional helper that looks things up and prepares forms in its own browser window. It cannot submit anything.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.9"
+  },
+  "scripts": {
+    "browser": "playwright-core install chromium",
+    "start": "node src/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "playwright-core": "1.65.2"
+  }
+}

@@ -120,6 +120,11 @@ jobs:
       - name: Run planner tests
         run: npm test --prefix planner
 
+      - name: Run browser companion tests
+        env:
+          LIFEOS_PLAYWRIGHT_MODULE: ${{ runner.temp }}/lifeos-browser/node_modules/playwright-core/index.mjs
+        run: npm test --prefix companion
+
   phpunit:
     # PHPUnit 13 is a dev-only dependency and requires PHP >= 8.4.1.
     # Keep application compatibility tests above on production PHP 8.3.
