@@ -153,7 +153,7 @@ try {
     $box->execute([2, 'gemini', 'gemini-test', '', $mailKey(2, 'mail-key-2')]);
     $box->execute([3, 'openai', 'gpt-test', '', $mailKey(3, 'mail-key-3')]);
     $box->execute([4, '', '', '', null]);
-    check(life_os_migrate($v7) === 1, 'Version 7 upgrades in one step');
+    check(life_os_migrate($v7) === LIFE_OS_SCHEMA_VERSION - 7, 'Version 7 upgrades through current schema');
     $connections = [];
     foreach ($v7->query('SELECT * FROM ai_connections ORDER BY user_id, id')->fetchAll(PDO::FETCH_ASSOC) as $row) {
         $connections[$row['user_id']][] = [$row['provider'], $row['model'], secret_box_open($row['secret'], "lifeos-ai-settings|{$row['user_id']}|key"), (int) $row['active']];
@@ -166,8 +166,42 @@ try {
     ], 'Chat providers stay in use, and mailbox providers join them');
     check((int) $v7->query("SELECT COUNT(*) FROM mail_accounts WHERE imap_secret = 'sealed-mail-password' AND ai_provider = '' AND ai_secret IS NULL")->fetchColumn() === 4, 'Mailboxes stay connected without their old AI keys');
     check(!$v7->query("SHOW TABLES LIKE 'ai_settings'")->fetchColumn(), 'No second copy of the shared key remains');
-    $v7->exec('DELETE FROM schema_migrations WHERE version = 8');
-    check(life_os_migrate($v7) === 1 && (int) $v7->query('SELECT COUNT(*) FROM ai_connections')->fetchColumn() === 4, 'Repeating the step adds nothing');
+    $v7->exec('DELETE FROM schema_migrations WHERE version >= 8');
+    check(life_os_migrate($v7) === LIFE_OS_SCHEMA_VERSION - 7 && (int) $v7->query('SELECT COUNT(*) FROM ai_connections')->fetchColumn() === 4, 'Repeating the step adds nothing');
+
+    // Version 8 gains empty planning tables; saved documents and provider keys stay byte for byte.
+    $v8 = database();
+    life_os_migrate($v8);
+    $planning = ['todo_plans', 'todo_steps', 'todo_sources', 'todo_dependencies', 'dimension_floors'];
+    foreach ($planning as $table) $v8->exec("DROP TABLE $table");
+    $v8->exec('DELETE FROM schema_migrations WHERE version >= 9');
+    $todos = '{"tasks":[{"id":"a","title":"Caf\u00e9","extra":{}}],"lists":[]}';
+    $v8->prepare("INSERT INTO app_state (user_id, state_key, state_value) VALUES (1, 'edi_todos_v1', ?)")->execute([$todos]);
+    $v8->exec("INSERT INTO ai_connections (user_id, provider, model, secret, active) VALUES (1, 'openai', 'gpt-test', 'sealed', 1)");
+    // An interrupted upgrade may have created only some of the tables.
+    life_os_schema_todo_plans($v8);
+    $v8->exec('DROP TABLE todo_dependencies');
+    check(life_os_migrate($v8) === 1, 'Version 8 upgrades in one step, also after an interruption');
+    foreach ($planning as $table) check((int) $v8->query("SELECT COUNT(*) FROM $table")->fetchColumn() === 0, "$table starts empty");
+    check($v8->query("SELECT state_value FROM app_state WHERE state_key = 'edi_todos_v1'")->fetchColumn() === $todos, 'Todos are unchanged');
+    check($v8->query('SELECT secret FROM ai_connections')->fetchColumn() === 'sealed', 'AI providers are unchanged');
+
+    // The same code runs on SQLite in todo_plans_test.php; this checks it against the real tables.
+    require_once dirname(__DIR__) . '/lib/todo_plans.php';
+    $state = new StateStore($v8);
+    $v8->prepare("UPDATE app_state SET state_value = ? WHERE state_key = 'edi_todos_v1'")->execute(['{"tasks":[{"id":"a","title":"One","due":"2027-01-02"},{"id":"A","title":"Two"}]}']);
+    $steps = [['action' => 'Première étape', 'minutes' => 5, 'route' => 'you'], ['action' => 'Second']];
+    $plan = todo_plan_save($v8, $state, 'a', ['state' => 'proposed', 'dimension_id' => 'health', 'estimate_minutes' => 30, 'opportunity_ends_on' => '2027-01-03', 'brief' => ['why' => 'é'], 'steps' => $steps,
+        'sources' => [['url' => 'https://example.org/', 'title' => 'Example']]]);
+    check(array_column($plan['steps'], 'action') === ['Première étape', 'Second'] && $plan['steps'][0]['minutes'] === 5 && $plan['brief'] === ['why' => 'é'] && count($plan['sources']) === 1, 'MySQL stores a complete plan');
+    check(todo_plan_save($v8, $state, 'a', ['estimate_minutes' => 60])['opportunity_ends_on'] === '2027-01-03', 'MySQL keeps fields that were not sent');
+    check(todo_plan_read($v8, $state, 'A')['state'] === 'none', 'IDs that differ only by case are different todos');
+    todo_blockers_save($v8, $state, 'a', ['A']);
+    try { todo_blockers_save($v8, $state, 'A', ['a']); throw new LogicException('Loop accepted'); }
+    catch (ApiException $error) { check($error->errorCode === 'dependency_cycle', 'MySQL refuses a loop'); }
+    todo_floor_save($v8, 'health', 2);
+    $ranked = todo_ranking($v8, $state, new DateTimeImmutable('2027-01-01T12:00:00Z'));
+    check(array_column($ranked['tasks'], 'band') === ['at_risk', 'at_risk'] && $ranked['minimums'] === ['health' => ['minimum' => 2, 'done' => 0]], 'MySQL ranks from the saved plan');
 
     $db->exec('INSERT INTO schema_migrations (version) VALUES (99)');
     try { life_os_migrate($db); throw new LogicException('Future schema accepted'); }

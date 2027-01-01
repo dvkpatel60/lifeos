@@ -71,6 +71,11 @@ jobs:
           php tests/todos_read_test.php
           php tests/location_test.php
 
+      - name: Run todo priority and plan tests
+        run: |
+          php tests/todo_priority_test.php
+          php tests/todo_plans_test.php
+
       - name: Run MySQL migration regressions
         env:
           LIFEOS_TEST_DB_PASSWORD: fixture-only-password
