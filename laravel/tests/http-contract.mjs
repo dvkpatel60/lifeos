@@ -415,7 +415,25 @@ const together = await applyChatProposal('Tools: propose',withTools);
 assert.equal(together.reply,'All 3 changes were saved.');
 const planned = JSON.parse(together.value).tasks.find(t=>t.title==='From tools');
 assert.equal(planned.due,'2027-03-01');
-assert.deepEqual([together.habitsChanged,together.handoffsChanged],[true,true]);
+assert.deepEqual([together.habitsChanged,together.handoffs],[true,[{id:planned.id,title:'From tools'}]]);
+// The conversation is saved with its decision, belongs to one account, and can be deleted.
+const chats = '/assistant-chats.php', savedChat = chats+'?id='+together.conversation;
+assert.equal((await request(chats,auth)).data.data[0].id,together.conversation);
+const transcript = (await request(savedChat,auth)).data.data.messages;
+assert.deepEqual(transcript.map(m=>m.role),['user','assistant','assistant']);
+assert.match(transcript[1].content,/not applied yet:\n• Add to Todo inbox/);
+assert.equal(transcript[2].handoffs[0].id,planned.id);
+const followUp = (await chat('message',{message:'Tools: rank',conversation:together.conversation},withTools)).data;
+assert.equal(followUp.conversation,together.conversation);
+assert.match(followUp.reply,/recent_conversation/);
+await request(chats,{session:'nobody',want:401});
+assert.deepEqual((await request(chats,{session:'other'})).data.data,[]);
+await request(savedChat,{session:'other',want:404});
+await chat('message',{message:'Tools: rank',conversation:together.conversation},{session:'other',csrf:second.csrf,want:404});
+await request(savedChat,{...auth,method:'DELETE',csrf:null,want:403});
+await request(savedChat,{...auth,method:'DELETE'});
+await request(savedChat,{...auth,want:404});
+await chat('message',{message:'Tools: rank',conversation:together.conversation},{...withTools,want:404});
 const queued = (await request('/todo-handoffs.php?id='+encodeURIComponent(planned.id),auth)).data.data.handoff;
 assert.deepEqual([queued.state,queued.purpose],['ready','plan']);
 

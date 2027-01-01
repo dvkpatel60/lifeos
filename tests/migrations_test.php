@@ -172,7 +172,7 @@ try {
     // Version 8 gains empty planning tables; saved documents and provider keys stay byte for byte.
     $v8 = database();
     life_os_migrate($v8);
-    $planning = ['todo_plans', 'todo_steps', 'todo_sources', 'todo_dependencies', 'dimension_floors', 'agent_tokens', 'todo_handoffs', 'todo_activity'];
+    $planning = ['todo_plans', 'todo_steps', 'todo_sources', 'todo_dependencies', 'dimension_floors', 'agent_tokens', 'todo_handoffs', 'todo_activity', 'chat_conversations', 'chat_messages'];
     foreach ($planning as $table) $v8->exec("DROP TABLE $table");
     $v8->exec('DELETE FROM schema_migrations WHERE version >= 9');
     $todos = '{"tasks":[{"id":"a","title":"Caf\u00e9","extra":{}}],"lists":[]}';
@@ -202,6 +202,13 @@ try {
     todo_floor_save($v8, 'health', 2);
     $ranked = todo_ranking($v8, $state, new DateTimeImmutable('2027-01-01T12:00:00Z'));
     check(array_column($ranked['tasks'], 'band') === ['at_risk', 'at_risk'] && $ranked['minimums'] === ['health' => ['minimum' => 2, 'done' => 0]], 'MySQL ranks from the saved plan');
+
+    require_once dirname(__DIR__) . '/lib/assistant_conversations.php';
+    $chat = conversation_record($v8, null, str_repeat('a', 64), [['role' => 'user', 'content' => str_repeat('é', 2000)], ['role' => 'assistant', 'content' => str_repeat('😀', 4000), 'handoffs' => [['id' => 'a', 'title' => 'Café']]]]);
+    $saved = conversation_read($v8, $chat);
+    check(mb_strlen($saved['title']) === 80 && mb_strlen($saved['messages'][1]['content']) === 4000 && $saved['messages'][1]['handoffs'][0]['title'] === 'Café', 'MySQL stores the longest messages whole');
+    conversation_delete($v8, $chat);
+    check((int) $v8->query('SELECT COUNT(*) FROM chat_messages')->fetchColumn() === 0, 'MySQL deletes a conversation with its messages');
 
     $db->exec('INSERT INTO schema_migrations (version) VALUES (99)');
     try { life_os_migrate($db); throw new LogicException('Future schema accepted'); }

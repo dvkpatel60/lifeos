@@ -35,6 +35,19 @@
 .ac-proposal p{margin-block-start:3px;white-space:pre-wrap;overflow-wrap:anywhere}
 .ac-changes{display:grid;gap:8px;max-height:40vh;margin:8px 0 0;padding-inline-start:20px;overflow-y:auto}
 .ac-changes li{white-space:pre-wrap;overflow-wrap:anywhere}
+.ac-header .ac-icon-button+.ac-icon-button{margin-inline-start:-8px}
+.ac-icon-button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent)}
+.ac-history h3{margin:0 0 8px;font-size:14px;outline:none}
+.ac-history p{margin:0;color:var(--text-secondary);font-size:14px;line-height:1.55}
+.ac-history ul,.ac-handoffs{list-style:none;margin:0;padding:0}
+.ac-history li{display:flex;align-items:center;gap:4px;border-radius:12px}
+.ac-history li:hover,.ac-history .ac-current{background:var(--surface-2)}
+.ac-history-open{flex:1;min-width:0;display:grid;gap:2px;padding:8px 10px;border:0;border-radius:12px;background:transparent;color:inherit;text-align:start}
+.ac-history-open bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.ac-history-open small,.ac-handoffs small{color:var(--text-secondary);font-size:12px}
+.ac-handoffs{display:grid;gap:6px;margin-block-start:6px;font-size:13px}
+.ac-handoffs li{display:grid;padding:7px 11px;border:1px solid var(--border);border-radius:12px;overflow-wrap:anywhere}
+.ac-handoffs a{color:var(--accent)}
 .ac-footer{padding:11px 14px;border-top:1px solid var(--border);flex:none;text-align:start}
 .ac-form{display:flex;align-items:end;gap:8px}
 .ac-input{flex:1;min-width:0;box-sizing:border-box;height:43px;resize:none;font:inherit;font-size:16px;line-height:21px;padding:10px;border:1px solid var(--border);

@@ -9,6 +9,7 @@ $db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_
 $db->exec('CREATE TABLE app_state (user_id INTEGER NOT NULL, state_key TEXT NOT NULL, state_value TEXT NOT NULL, PRIMARY KEY (user_id, state_key))');
 $db->exec('CREATE TABLE habit_logs (user_id INTEGER NOT NULL, habit_id INTEGER NOT NULL, log_date TEXT NOT NULL, done INTEGER NOT NULL)');
 $db->exec("CREATE TABLE todo_plans (user_id INTEGER NOT NULL, todo_id TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'none', dimension_id TEXT, goal_id TEXT, consequence INTEGER, estimate_minutes INTEGER, lead_days INTEGER, weekly_pace_minutes INTEGER, opportunity_ends_on TEXT, route TEXT, brief TEXT, proposed_due TEXT, proposed_due_url TEXT, proposed_due_certainty TEXT, updated_at INTEGER NOT NULL, PRIMARY KEY (user_id, todo_id))");
+$db->exec('CREATE TABLE agent_tokens (id TEXT, user_id INTEGER, name TEXT, expires_at INTEGER, revoked_at INTEGER)');
 foreach (['todo_steps (user_id, id, todo_id, position, action, minutes, payoff, watch_out, done_when, route)', 'todo_sources (user_id, id, todo_id, position, url, title, claim, checked_at)',
     'todo_dependencies (user_id, todo_id, blocked_by)', 'dimension_floors (user_id, dimension_id, weekly_minimum)',
     'todo_handoffs (user_id, todo_id, state, purpose, title, why, question, suggested_answer, agent_name, claim_id, claim_expires_at, updated_at)',
@@ -85,6 +86,9 @@ check(str_contains($sent[1], 'None of the changes were prepared'), 'One bad chan
 $pending = $ask([[['propose_changes', ['changes' => [['action' => 'complete_todo', 'title' => 'File taxes']]]], ['propose_changes', ['changes' => [['action' => 'add_task', 'title' => 'Rest']]]]]])['pending'];
 check(count($pending['changes']) === 2, 'Changes sent in separate calls stay one proposal');
 check($db->query('SELECT * FROM app_state')->fetchAll() === $before, 'The loop never writes');
+
+$ask([[['agent_work', []]], 'None.']);
+check(str_contains($sent[1], '\\"agents_connected\\":0'), 'Reads what agents are doing');
 
 // Errors the model can correct are explained instead of ending the chat.
 $ask([[['read_workspace', '{broken'], ['read_workspace', ['domain' => 'credentials']], ['read_workspace', ['domain' => 'notes', 'include_secret' => true]], ['read_todo', ['id' => 'theirs']], ['rank_todos', []]], 'ok']);

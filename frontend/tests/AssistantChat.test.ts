@@ -3,6 +3,7 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import AssistantChat from '../src/AssistantChat.vue'
 import { ChatResponseError, type Chat, type Proposal } from '../src/chat-api'
 
+type Decision = Awaited<ReturnType<Chat['decide']>>
 let wrapper: VueWrapper
 const proposal: Proposal = { id: '1', keys: ['edi_todos_v1'], changes: ['<b>Call Zoë</b>'] }
 beforeEach(() => {
@@ -34,7 +35,7 @@ describe('assistant component', () => {
     const w = setup({message, decide: vi.fn()})
     await w.setProps({page: 'todo', recordId: 'one'})
     await send(w, 'Explain this')
-    expect(message).toHaveBeenCalledExactlyOnceWith('Explain this', {page: 'todo', id: 'one'})
+    expect(message).toHaveBeenCalledExactlyOnceWith('Explain this', {page: 'todo', id: 'one'}, undefined)
     expect(w.get('.ac-partial').text()).toContain('Partial answer')
   })
   it('puts focus back on the launcher and restores the original scroll lock', async () => {
@@ -47,15 +48,15 @@ describe('assistant component', () => {
     expect(launcher.attributes('aria-expanded')).toBe('true')
     expect(document.activeElement).toBe(w.get('.ac-input').element)
     expect(document.documentElement.style.overflow).toBe('hidden')
-    await w.get('.ac-icon-button').trigger('click')
+    await w.get('[aria-label="Close LifeOS chat"]').trigger('click')
     expect(launcher.attributes('aria-expanded')).toBe('false')
     expect(document.activeElement).toBe(launcher.element)
     expect(document.documentElement.style.overflow).toBe('auto')
   })
 
   it('does not apply before confirmation, renders proposal text safely and locks double-submit', async () => {
-    let finish!: (value: string) => void
-    const decide = vi.fn(() => new Promise<string>(resolve => { finish = resolve }))
+    let finish!: (value: Decision) => void
+    const decide = vi.fn(() => new Promise<Decision>(resolve => { finish = resolve }))
     const w = setup({message: vi.fn(async () => ({reply: 'Review', proposal})), decide})
     await send(w)
     expect(decide).not.toHaveBeenCalled()
@@ -65,7 +66,7 @@ describe('assistant component', () => {
     await w.get('.ac-confirm').trigger('click')
     await w.get('.ac-confirm').trigger('click')
     expect(decide).toHaveBeenCalledExactlyOnceWith(true, proposal)
-    finish('Task saved')
+    finish({reply: 'Task saved', handoffs: []})
     await flushPromises()
     expect(w.find('.ac-confirm').exists()).toBe(false)
     expect(w.get('.ac-transcript').text()).toContain('Task saved')
@@ -73,7 +74,7 @@ describe('assistant component', () => {
 
   it('lists several changes under one decision', async () => {
     const several = {...proposal, changes: ['Add to Todo inbox: “Tax”', 'Ask an agent to plan “Tax”']}
-    const decide = vi.fn(async () => 'Saved')
+    const decide = vi.fn(async () => ({reply: 'Saved', handoffs: []}))
     const w = setup({message: vi.fn(async () => ({reply: 'Review', proposal: several})), decide})
     await send(w)
     expect(w.findAll('.ac-changes li').map(item => item.text())).toEqual(several.changes)
@@ -83,7 +84,7 @@ describe('assistant component', () => {
   })
 
   it('cancels the proposal and exposes localized controls', async () => {
-    const decide = vi.fn(async () => 'Cancelled')
+    const decide = vi.fn(async () => ({reply: 'Cancelled', handoffs: []}))
     const w = setup({message: vi.fn(async () => ({reply: 'Confirm?', proposal})), decide},
       text => text === 'Open LifeOS chat' ? 'Ouvrir la discussion' : text)
     expect(w.get('.ac-launch').attributes('aria-label')).toBe('Ouvrir la discussion')
@@ -119,7 +120,7 @@ describe('assistant component', () => {
     expect(message).not.toHaveBeenCalled()
     await input.trigger('keydown', {key: 'Enter'})
     await flushPromises()
-    expect(message).toHaveBeenCalledExactlyOnceWith('My tasks', undefined)
+    expect(message).toHaveBeenCalledExactlyOnceWith('My tasks', undefined, undefined)
   })
 })
 
@@ -152,7 +153,7 @@ it('dictates finalized segments into an editable existing draft and sends only w
   await w.get('.ac-input').setValue('Edited draft')
   await w.get('form').trigger('submit')
   await flushPromises()
-  expect(message).toHaveBeenCalledExactlyOnceWith('Edited draft', undefined)
+  expect(message).toHaveBeenCalledExactlyOnceWith('Edited draft', undefined, undefined)
 })
 
 it('recovers from voice network errors and ignores stale callbacks', async () => {

@@ -45,7 +45,7 @@ describe('Vue chat browser contract', () => {
     const {chat, request, publish, refresh} = setup()
     const updates = { edi_todos_v1: {value: '{"tasks":[]}', revision: updated} }
     request.mockResolvedValue(response({reply: 'Saved', updates}))
-    expect(await chat.decide(true, todo)).toBe('Saved')
+    expect(await chat.decide(true, todo)).toEqual({reply: 'Saved', handoffs: []})
     expect(request).toHaveBeenCalledOnce()
     expect(request.mock.calls[0]).toMatchObject([
       '/assistant-chat.php/apply',
@@ -83,7 +83,7 @@ describe('Vue chat browser contract', () => {
   it('cancels without publishing a state update', async () => {
     const {chat, request, publish} = setup()
     request.mockResolvedValue(response({reply: 'Cancelled'}))
-    expect(await chat.decide(false, todo)).toBe('Cancelled')
+    expect(await chat.decide(false, todo)).toEqual({reply: 'Cancelled', handoffs: []})
     expect(request.mock.calls[0]).toMatchObject([
       '/assistant-chat.php/cancel', {body: JSON.stringify({id: todo.id})},
     ])
@@ -139,7 +139,7 @@ it('confirms a habit check-in without treating it as an app state document', asy
   const refresh = vi.fn()
   window.addEventListener('lifeos-habits-change', refresh, {once:true})
   request.mockResolvedValueOnce(response({reply:'Saved', habitsChanged:true}))
-  expect(await chat.decide(true, item)).toBe('Saved')
+  expect((await chat.decide(true, item)).reply).toBe('Saved')
   expect(request.mock.calls[1][1]?.body).toBe(JSON.stringify({id:'habit',revisions:{}}))
   expect(publish).not.toHaveBeenCalled()
   expect(refresh).toHaveBeenCalledOnce()
@@ -151,8 +151,8 @@ it('applies changes to several documents and a handoff as one request', async ()
   const updates = {edi_todos_v1:{value:'{}',revision:updated}, edi_goals_v1:{value:'{}',revision:updated}}
   const handoffs = vi.fn()
   window.addEventListener('lifeos-handoffs-change', handoffs, {once:true})
-  request.mockResolvedValueOnce(response({reply:'All 3 changes were saved.', updates, handoffsChanged:true}))
-  expect(await chat.decide(true, item)).toBe('All 3 changes were saved.')
+  request.mockResolvedValueOnce(response({reply:'All 3 changes were saved.', updates, handoffs:[{id:'a',title:'Tax'}]}))
+  expect(await chat.decide(true, item)).toEqual({reply:'All 3 changes were saved.', handoffs:[{id:'a',title:'Tax'}]})
   expect(request).toHaveBeenCalledOnce()
   expect(request.mock.calls[0][1]?.body).toBe(JSON.stringify({id:'both',revisions:{edi_todos_v1:revision,edi_goals_v1:revision}}))
   expect(publish).toHaveBeenCalledWith(updates)
