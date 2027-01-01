@@ -511,6 +511,7 @@ try {
     report('Kanban Back closes the route-owned card, and Forward restores its draft')
 
     await nav('settings').click()
+    await native('settings').locator('#peopleNav').click()
     await native('settings').locator('#addUser').click()
     await native('settings').locator('#userDialog[open]').waitFor()
     await p.keyboard.press('Escape')

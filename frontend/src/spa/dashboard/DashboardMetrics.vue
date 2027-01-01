@@ -20,15 +20,8 @@ const width=(v:number)=>clamp(v)+'%'
 const options={weekday:'short',timeZone:'UTC'} as const
 const weekday=(key:string)=>i18n?.date?.(new Date(key+'T12:00:00Z'),options)??new Intl.DateTimeFormat(locale,options).format(new Date(key+'T12:00:00Z'))
 const unit=()=>((window as Window & {lifeOsCurrency?:{unit():string}}).lifeOsCurrency?.unit()??'CAD')
-const circumference=2*Math.PI*52
-const scoreCopy=computed(()=>{
-  const {score,todayMin,todayPct}=m.value
-  if(score>=75)return t('Strong output today — the compound is working. Keep the cadence and protect the next block.')
-  if(score>=50)return todayMin>0?t('Solid rhythm. {minutes} min focused and {percent} of habits handled.',{minutes:number(todayMin),percent:pct(todayPct)})
-    :t('Solid rhythm. No focus yet and {percent} of habits handled.',{percent:pct(todayPct)})
-  return t(score>=25?'Your score combines progress across focus, habits, goals and work.':'Everything starts somewhere. Set one goal, run one session, complete one habit.')
-})
 const context=computed(()=>[
+  // Only what has something to say today.
   {route:'focus',symbol:'focus',id:'focus',deltaId:'focus',label:'Focus time today',value:number(m.value.todayMin),unit:t('min'),progress:m.value.focusPct,
     delta:m.value.focusDelta.kind,deltaText:m.value.focusDelta.amount===null?'—':pct(m.value.focusDelta.amount),
     foot:t(m.value.todaySessions===1?'{count} session today':'{count} sessions today',{count:number(m.value.todaySessions)})+
@@ -37,14 +30,7 @@ const context=computed(()=>[
     unit:m.value.habitOk?'/ '+number(m.value.totalHabits):'',progress:m.value.todayPct,delta:m.value.habitDelta.kind,
     deltaText:m.value.habitDelta.amount===null?'—':pct(m.value.habitDelta.amount),
     foot:m.value.habitOk?t('{percent} of daily habits',{percent:pct(m.value.todayPct)}):t('Unable to load habits. Refresh to retry.')},
-  {route:'goals',symbol:'goal',id:'goals',deltaId:'goal',label:'Active goals',value:number(m.value.activeGoals),unit:t('open'),progress:m.value.goalAvg,delta:'flat',
-    deltaText:m.value.dueSoon?t('{count} soon',{count:number(m.value.dueSoon)}):t('on track'),
-    foot:m.value.dueSoon?t('{count} due within a week · avg {percent}',{count:number(m.value.dueSoon),percent:pct(m.value.goalAvg)}):t('avg progress {percent}',{percent:pct(m.value.goalAvg)})},
-  {route:'kanban',symbol:'work',id:'tasks',deltaId:'task',label:'Cards in flight',value:number(m.value.inFlight),unit:t('moving'),progress:m.value.doneShare,delta:'flat',
-    deltaText:t('{percent} done',{percent:pct(m.value.doneShare)}),
-    foot:t(m.value.boards===1?'{done} done · {total} total across {boards} board':'{done} done · {total} total across {boards} boards',{
-      done:number(m.value.doneCards),total:number(m.value.flowTotal),boards:number(m.value.boards)})},
-])
+].filter(card=>card.id==='focus'?m.value.focusTotal:m.value.totalHabits||!m.value.habitOk))
 function due(days:number|null) {
   if(days===null||!Number.isFinite(days))return {kind:'flat',label:t('no deadline')}
   if(days<0)return {kind:'overdue',label:t('{days}d overdue',{days:number(-days)})}
@@ -56,36 +42,13 @@ const goals=computed(()=>m.value.goalRows.map(g=>({...g,chip:due(g.days),
     done:g.done==null?'—':number(g.done),total:number(g.total),
   }):'')})))
 const insights=computed(()=>insightRows(m.value,t,number,digits))
-const diff=computed(()=>m.value.score-m.value.prevScore)
-const focusPartHint="Today's focus time toward a 90-minute daily target"
-const parts=[['focus','Focus today'],['habits','Habits'],['goals','Goals'],['work','Work']]
+const grows=computed(()=>growth.value.rows===null||growth.value.rows.some(row=>row.count))
 </script>
 <template>
-  <section class="dash-score" :aria-label="t('Productivity score')">
-    <div class="score-ring-wrap" aria-hidden="true">
-      <svg viewBox="0 0 120 120"><defs><linearGradient id="scoreGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--accent)"/><stop offset="1" stop-color="#2bd39c"/></linearGradient></defs><circle class="ring-bg" cx="60" cy="60" r="52"/>
-        <circle class="ring-fg" id="ring-fg" cx="60" cy="60" r="52" fill="none" :stroke-dasharray="circumference.toFixed(2)" :style="{strokeDashoffset:(circumference*(1-m.score/100)).toFixed(2)}"/></svg>
-      <div class="score-center"><strong id="score-value">{{ number(m.score) }}</strong><span>{{ t('Score') }}</span></div>
-    </div>
-    <div class="score-summary"><h2>{{ t('Your productivity pulse') }}</h2><p id="score-copy">{{ scoreCopy }}</p>
-      <div class="score-meta"><span class="score-grade">{{ t('Grade:') }} <em id="score-grade">{{ t(m.grade) }}</em></span>
-        <span class="score-delta" id="score-delta" :class="m.prevScore>0?(diff>=0?'up':'down'):''">
-          <svg v-if="m.prevScore>0" class="darr" viewBox="0 0 12 12" aria-hidden="true"><path :d="diff>=0?'M6 2l4.5 7h-9z':'M6 10L1.5 3h9z'" fill="currentColor"/></svg>
-          {{ m.prevScore>0?t('{points} pts vs last week',{points:number(Math.abs(diff))}):t('vs last week — establishing baseline') }}
-        </span>
-      </div>
-    </div>
-    <div class="score-parts" :aria-label="t('Score breakdown')">
-      <div v-for="([id,label],i) in parts" :key="id" class="score-part" :title="i===0?t(focusPartHint):undefined">
-        <small>{{ t(label) }}</small><strong :id="'part-'+id">{{ pct(m.parts[i]) }}</strong><span class="part-track"><span class="part-fill" :id="'fill-'+id" :style="{width:width(m.parts[i])}"></span></span>
-      </div>
-    </div>
-  </section>
-  <slot name="time-log"/>
-  <section class="dash-metrics" :aria-label="t('Key metrics today')">
+  <section v-if="context.length" class="dash-metrics" :aria-label="t('Key metrics today')">
     <a v-for="card in context" :key="card.id" :href="'#'+card.route" class="dash-metric">
       <div class="metric-top"><span class="metric-symbol" :class="'symbol-'+card.symbol" aria-hidden="true"><DashboardIcon :name="card.symbol"/></span>
-        <span class="metric-delta" :class="card.delta" :id="card.deltaId+'-delta'">
+        <span v-if="card.deltaText!=='—'" class="metric-delta" :class="card.delta" :id="card.deltaId+'-delta'">
           <svg v-if="card.delta!=='flat'" class="darr" viewBox="0 0 12 12" aria-hidden="true"><path :d="card.delta==='up'?'M6 2l4.5 7h-9z':'M6 10L1.5 3h9z'" fill="currentColor"/></svg>{{ card.deltaText }}
         </span>
       </div>
@@ -94,20 +57,19 @@ const parts=[['focus','Focus today'],['habits','Habits'],['goals','Goals'],['wor
       <span class="metric-foot" :id="'m-'+card.id+'-foot'">{{ card.foot }}</span><span class="metric-track"><span :id="'m-'+card.id+'-track'" :style="{width:width(card.progress)}"></span></span>
     </a>
   </section>
-  <slot name="weather"/>
-  <section class="dash-row tri" :aria-label="t('Goals, workflow and finance')">
-    <article class="dash-card">
+  <slot name="time-log"/>
+  <section v-if="goals.length||m.flowTotal||m.money.available" class="dash-row tri" :aria-label="t('Goals, workflow and finance')">
+    <article v-if="goals.length" class="dash-card">
       <div class="card-head"><div><span class="card-kicker">{{ t('TARGETS') }}</span><h3 class="card-title">{{ t('Goal progress') }}</h3></div>
         <div class="card-extra" id="goal-extra">{{ m.activeGoals>goals.length?t('Top {shown} of {total}',{shown:number(goals.length),total:number(m.activeGoals)}):'' }}</div></div>
-      <div id="goal-list"><div v-if="!goals.length" class="empty-sm">{{ t('No active goals yet.') }}<br>{{ t('Set a SMART goal to start tracking real outcomes.') }}</div>
-        <div v-for="(row,index) in goals" :key="row.goal.id??index" class="goal-row">
+      <div id="goal-list"><div v-for="(row,index) in goals" :key="row.goal.id??index" class="goal-row">
           <div class="goal-head"><span class="goal-name"><bdi>{{ row.goal.title }}</bdi><span class="goal-cat" dir="auto">{{ row.category }}</span></span><span class="goal-pct">{{ row.pct===null?'—':pct(row.pct) }}</span></div>
           <span class="goal-track"><span class="goal-fill" :data-w="row.pct??0" :style="{width:width(row.pct??0)}"></span></span>
           <span class="goal-meta"><span dir="auto">{{ row.goal.metric }}</span><span class="chip" :class="row.chip.kind">{{ row.chip.label }}</span></span>
         </div>
       </div>
     </article>
-    <article class="dash-card">
+    <article v-if="m.flowTotal" class="dash-card">
       <div class="card-head"><div><span class="card-kicker">{{ t('WORKFLOW') }}</span><h3 class="card-title">{{ t('Kanban load') }}</h3></div></div>
       <div id="flow-body">
         <template v-if="m.flowTotal">
@@ -116,10 +78,9 @@ const parts=[['focus','Focus today'],['habits','Habits'],['goals','Goals'],['wor
           <div class="flow-stats"><span v-for="[label,value] in ([['Total cards',m.flowTotal],['In flight',m.flow[1]+m.flow[2]+m.flow[3]],['Completed',m.doneCards],['Boards',m.boards]] as const)"
             :key="label" class="flow-stat"><small>{{ t(label) }}</small><strong>{{ number(value) }}</strong></span></div>
         </template>
-        <div v-else class="empty-sm">{{ t('No cards yet.') }}<br>{{ t('Open Kanban and add your first task to see the pipeline.') }}</div>
       </div>
     </article>
-    <article class="dash-card">
+    <article v-if="m.money.available" class="dash-card">
       <div class="card-head"><div><span class="card-kicker">{{ t('FINANCE · CURRENT PERIOD') }}</span><h3 class="card-title">{{ t('Spend watch') }}</h3></div></div>
       <div id="fin-body">
         <template v-if="m.money.available">
@@ -130,12 +91,11 @@ const parts=[['focus','Focus today'],['habits','Habits'],['goals','Goals'],['wor
             <span v-if="row.pct!==null" class="fin-cat-track"><span class="fin-cat-fill" :data-w="row.pct" :style="{width:width(row.pct),background:row.over?'var(--danger)':undefined}"></span></span>
           </div></div>
         </template>
-        <div v-else class="empty-sm">{{ t('No entries in this period.') }}<br>{{ t('Track a transaction in Finance to light up the spend watch.') }}</div>
       </div>
     </article>
   </section>
-  <DashboardGrowth :rows="growth.rows" :due="growth.due" :t="t" :number="number" :locale="locale"/>
-  <details class="dash-disclosure" id="dashboard-trends"><summary>{{ t('Trends & insights') }}</summary><div class="dash-disclosure-body">
+  <DashboardGrowth v-if="grows" :rows="growth.rows" :due="growth.due" :t="t" :number="number" :locale="locale"/>
+  <details v-if="m.focusTotal||m.totalHabits||!m.habitOk" class="dash-disclosure" id="dashboard-trends"><summary>{{ t('Trends & insights') }}</summary><div class="dash-disclosure-body">
     <section class="dash-row" :aria-label="t('Focus and habit charts')">
       <article class="dash-card">
         <div class="card-head"><div><span class="card-kicker">{{ t('FOCUS · LAST 14 DAYS') }}</span><h3 class="card-title">{{ t('Deep-work minutes') }}</h3></div><div class="card-extra"><strong id="focus-14-total">{{ number(m.focusTotal) }}</strong>{{ t('min total') }}</div></div>

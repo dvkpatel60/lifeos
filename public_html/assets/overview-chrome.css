@@ -163,20 +163,20 @@ html[data-workspace-page="dashboard"] .plan-toolbar .plan-eyebrow { color:var(--
 
 html[data-workspace-page="dashboard"] .dashboard .due-banner { margin-block-end:17px; }
 /* Keep the same heading rhythm below the planner without changing nav type. */
-html[data-workspace-page="dashboard"] #dashboard :is(.score-summary h2, .card-title) {
+html[data-workspace-page="dashboard"] #dashboard .card-title {
   font-family: inherit;
   font-size: var(--overview-section);
   font-weight: 670;
   line-height: 1.32;
   letter-spacing: -.02em;
 }
-html[data-workspace-page="dashboard"] #dashboard :is(.card-kicker, .metric-label, .score-part small) {
+html[data-workspace-page="dashboard"] #dashboard :is(.card-kicker, .metric-label) {
   font-size: 12px;
   font-weight: 600;
   line-height: 1.45;
   letter-spacing: .025em;
 }
-html[data-workspace-page="dashboard"] #dashboard :is(.metric-value, .score-part strong, .score-center strong) {
+html[data-workspace-page="dashboard"] #dashboard .metric-value {
   font-family: inherit;
   font-variant-numeric: tabular-nums;
 }

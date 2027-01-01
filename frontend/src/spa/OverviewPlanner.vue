@@ -3,6 +3,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import { addDays } from '../../../public_html/assets/due-alerts-model.mjs'
 import { overviewEntries, plannerMatches } from '../../../public_html/assets/overview-planner-model.mjs'
 import OverviewPlanCard from './OverviewPlanCard.vue'
+import { normalize, splitNow } from './todo-model'
+import { reasonText, useTodoRanking } from './useTodoRanking'
 
 const props = defineProps({active:Boolean})
 const { t, date, digits, number, locale } = window.lifeOsI18n
@@ -12,6 +14,8 @@ const life = new AbortController()
 const search = ref(null), grid = ref(null), query = ref('')
 const today = ref(dates.day()), first = ref(today.value), clock = ref(dates.clock()), now = ref(Date.now())
 const snapshot = shallowRef({})
+const { ranked, dimensions, status:rankStatus, refresh:refreshRanking } = useTodoRanking()
+const NEXT = 3, FOUND = 8
 const payments = shallowRef([]), confirmedRange = ref(''), unavailable = ref(false)
 let pending, financeTimer, tick, paymentClock = 0, enabled = false
 const last = computed(() => addDays(first.value,2))
@@ -32,10 +36,13 @@ const items = computed(() => overviewEntries({
   currency:window.lifeOsCurrency?.unit(),
 }))
 const searchText = computed(() => query.value.trim())
-const inbox = computed(() => items.value.inbox.filter(item => plannerMatches(item,searchText.value)))
-const overdue = computed(() => items.value.schedule.filter(item =>
-  (item.date < today.value || (item.date === today.value && item.time && dates.wallTime(item.date,item.time) < now.value)) &&
-  plannerMatches(item,searchText.value)))
+const openTodos = computed(() => normalize({tasks:snapshot.value.tasks}).tasks.filter(task => !task.done))
+const reasons = computed(() => new Map((ranked.value ?? []).map(row => [row.id,reasonText(row,dimensions.value,t,number)])))
+// The same order as Do next in Todo. A search looks through every open todo.
+const next = computed(() => {
+  const {focus,rest} = splitNow(openTodos.value,ranked.value,today.value)
+  return searchText.value ? [...focus,...rest].filter(task => plannerMatches(task,searchText.value)).slice(0,FOUND) : focus.slice(0,NEXT)
+})
 const dailyGroups = computed(() => {
   const groups = new Map([0,1,2].map(offset => [addDays(first.value,offset),{allDay:[],hours:new Map(),count:0}]))
   for (const item of items.value.schedule) {
@@ -57,6 +64,7 @@ const counts = computed(() => {
   return map
 })
 const hours = computed(() => {
+  if (!counts.value.size) return []
   const start = Math.min(8,...counts.value.keys()), end = Math.max(17,...counts.value.keys())
   return Array.from({length:end-start + 1},(_,offset) => start + offset)
 })
@@ -113,6 +121,7 @@ async function fetchPayments(force = false) {
 function sync() {
   if (!props.active || !enabled) return
   updateSnapshot()
+  void refreshRanking()
   clearTimeout(financeTimer)
   financeTimer = setTimeout(() => { if (props.active) void fetchPayments(Date.now()-paymentClock > 10000) },250)
 }
@@ -137,7 +146,7 @@ onMounted(async () => {
   if (life.signal.aborted) return
   enabled = true
   updateSnapshot()
-  if (props.active) void fetchPayments()
+  if (props.active) { void fetchPayments(); void refreshRanking() }
   window.addEventListener('app-storage-change',sync,{signal:life.signal})
   window.addEventListener('focus',sync,{signal:life.signal})
   document.addEventListener('keydown',shortcut,{signal:life.signal})
@@ -156,17 +165,31 @@ onBeforeUnmount(() => {
 <template>
   <section id="overview-planner" class="overview-planner" data-lifeos-overview-vue aria-labelledby="overview-planner-title">
     <div class="plan-toolbar">
-      <div class="plan-heading"><span class="plan-eyebrow">{{ t('Workspace') }}</span><h2 id="overview-planner-title">{{ t('Your schedule') }}</h2></div>
+      <div class="plan-heading"><h2 id="overview-planner-title">{{ t('Your day') }}</h2></div>
       <div class="plan-toolbar-actions">
         <label class="plan-search">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/></svg>
-          <input id="overview-search" ref="search" v-model="query" type="search" :placeholder="t('Search schedule or inbox')" :aria-label="t('Search schedule or inbox')" aria-keyshortcuts="/" maxlength="120">
+          <input id="overview-search" ref="search" v-model="query" type="search" :placeholder="t('Search schedule or todos')" :aria-label="t('Search schedule or todos')" aria-keyshortcuts="/" maxlength="120">
           <kbd aria-hidden="true">/</kbd>
         </label>
         <a class="plan-button plan-calendar-link" href="#calendar">{{ t('Open Calendar') }} <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 15 15 5M6 5h9v9"/></svg></a>
       </div>
     </div>
     <div class="plan-layout">
+      <aside class="plan-inbox" aria-labelledby="overview-next-title">
+        <div class="plan-inbox-header"><h3 id="overview-next-title">{{ t('Do next') }}</h3>
+          <a class="plan-icon-link" href="#todo" :aria-label="t('Open Todo')"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 15 15 5M6 5h9v9"/></svg></a></div>
+        <p v-if="rankStatus === 'loading' && openTodos.length" class="plan-inbox-empty plan-next-note" role="status">{{ t('Ranking your tasks…') }}</p>
+        <ol v-else id="overview-next-list" class="plan-inbox-list plan-next-list">
+          <li v-if="!next.length" class="plan-inbox-empty"><strong>{{ t(searchText ? 'No matching items' : 'Nothing needs you now') }}</strong></li>
+          <li v-for="task in next" :key="task.id">
+            <button type="button" class="plan-item plan-kind-todo" :data-record="'next:' + task.id" @click="open({page:'todo',taskId:task.id})">
+              <i class="plan-marker" aria-hidden="true"></i>
+              <span class="plan-item-content"><strong dir="auto" :title="task.title" data-i18n-skip>{{ task.title }}</strong><small v-if="reasons.get(task.id)">{{ reasons.get(task.id) }}</small></span>
+            </button>
+          </li>
+        </ol>
+      </aside>
       <section class="plan-schedule" aria-labelledby="overview-range">
         <div class="plan-rangebar">
           <h3 id="overview-range" aria-live="polite">{{ displayedRange }}</h3>
@@ -204,21 +227,6 @@ onBeforeUnmount(() => {
         </div>
         <p id="overview-finance-status" class="plan-notice" role="status" :hidden="!unavailable">{{ unavailable ? t('Financial dues unavailable. Refresh to retry.') : '' }}</p>
       </section>
-      <aside class="plan-inbox" aria-labelledby="overview-inbox-title">
-        <div class="plan-inbox-header"><div><span class="plan-eyebrow">{{ t('Tasks') }}</span><h3 id="overview-inbox-title">{{ t('Inbox') }} <span id="overview-inbox-count">{{ number(inbox.length + overdue.length) }}</span></h3></div>
-          <a class="plan-icon-link" href="#todo" :aria-label="t('Open Todo')"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 15 15 5M6 5h9v9"/></svg></a></div>
-        <section id="overview-overdue" class="plan-overdue" aria-labelledby="overview-overdue-title" :hidden="!overdue.length">
-          <h4 id="overview-overdue-title">{{ t('Overdue') }}</h4>
-          <ol id="overview-overdue-list" class="plan-inbox-list">
-            <li v-for="item in overdue" :key="item.key"><OverviewPlanCard :item="item" inbox @open="open" /></li>
-          </ol>
-        </section>
-        <ol id="overview-inbox-list" class="plan-inbox-list">
-          <li v-if="!inbox.length" class="plan-inbox-empty"><strong>{{ t(searchText ? 'No matching items' : 'Nothing in your inbox') }}</strong><span>{{ t(searchText ? 'Try another search.' : 'Unscheduled Todo items will appear here.') }}</span></li>
-          <li v-for="item in inbox" :key="item.key"><OverviewPlanCard :item="item" inbox @open="open" /></li>
-        </ol>
-        <a href="#todo" class="plan-inbox-footer">{{ t('View Todo') }} <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 15 15 5M6 5h9v9"/></svg></a>
-      </aside>
     </div>
   </section>
 </template>

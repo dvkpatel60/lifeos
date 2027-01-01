@@ -23,14 +23,14 @@ beforeEach(()=>{
 })
 afterEach(()=>{component?.unmount();component=undefined;vi.unstubAllGlobals();vi.restoreAllMocks()})
 describe('Vue dashboard metrics',()=>{
-  it('retains the canonical score, running focus, MySQL habit IDs and negative finance balance',()=>{
+  it('retains running focus, MySQL habit IDs and negative finance balance',()=>{
     const m=computeDashboard({day,now:1,focus:{history:[{day,minutes:25}],mode:'focus',remaining:20*60,lengths:{focus:25}},
       goals:{goals:[{id:'fitness'},{id:'archived',status:'archived'}]},progress:metric,
       kanban:{boards:[{columns:[{name:'Done',cards:[{}]},{name:'To Do',cards:[{}]}]}]},
       finance:{incomes:[{amount:90}],expenses:[{categoryId:'x',amount:120}],categories:[{id:'x',label:'House',target:100}]},
       habit:{habits:[{id:'17'}],logs:{[day]:[17,17,99]}},
     })
-    expect(m).toMatchObject({todayMin:30,liveMin:5,activeGoals:1,todayDone:1,totalHabits:1,todayPct:100,score:36,doneCards:1,inFlight:1,
+    expect(m).toMatchObject({todayMin:30,liveMin:5,activeGoals:1,todayDone:1,totalHabits:1,todayPct:100,doneCards:1,inFlight:1,
       money:{balance:-30,top:[{id:'x',over:true,pct:100}]}})
     expect(m.heat).toHaveLength(112)
     expect(m.heat.at(-1)).toEqual({key:day,pct:100,level:4})

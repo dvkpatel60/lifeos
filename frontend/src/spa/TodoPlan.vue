@@ -56,6 +56,8 @@ function changeNumber(field:'estimate_minutes'|'lead_days', event:Event) {
 }
 const selected = (event:Event) => (event.target as HTMLSelectElement).value
 
+// A proposal waits for an answer, so bring it into view when the todo opens.
+watch(()=>!!plan.value,async loaded=>{ if (loaded && proposed.value) { await nextTick(); section.value?.scrollIntoView?.({block:'nearest'}) } })
 async function keepFocus() { await nextTick(); if (document.activeElement===document.body) section.value?.focus() }
 /** Subtasks first, then the plan. Steps keep their ID, so trying again never adds one twice. */
 async function accept() {
@@ -157,6 +159,7 @@ onBeforeUnmount(()=>{ window.removeEventListener('focus',refresh); window.remove
       <p v-if="acceptFailed" class="plan-note error" role="alert">{{t('The plan was not accepted. Try again; nothing will be added twice.')}}</p>
       <p v-else-if="saveFailed" class="plan-note error" role="alert">{{t('The plan was not saved.')}} <button v-if="unsent" type="button" class="ghost-btn" @click="patch()">{{t('Retry')}}</button></p>
 
+      <details class="plan-later plan-tuning"><summary>{{t('Time and importance')}}</summary>
       <div class="detail-fields plan-inputs">
         <label class="field"><span>{{t('Time needed (min)')}}</span>
           <input id="planEstimate" type="number" min="0" :max="MAX_MINUTES" inputmode="numeric" :value="typed.estimate_minutes ?? plan.estimate_minutes ?? ''" :placeholder="num(30)" @input="typing('estimate_minutes',$event)" @change="changeNumber('estimate_minutes',$event)"></label>
@@ -173,7 +176,8 @@ onBeforeUnmount(()=>{ window.removeEventListener('focus',refresh); window.remove
             <option v-for="item in dimensions" :key="item.id" :value="item.id" data-i18n-skip>{{item.name}}</option>
           </select></label>
       </div>
-      <p class="plan-note">{{t('These decide the order in Now. Empty ones use a guess. Waiting time is time spent waiting on other people.')}}</p>
+      <p class="plan-note">{{t('These decide the order in Do next. Empty ones use a guess.')}}</p>
+      </details>
     </template>
   </section>
 </template>

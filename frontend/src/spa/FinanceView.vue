@@ -14,6 +14,9 @@ const snapshot = ledger.snapshot
 const analysis = ref(false)
 watch(() => props.highlighted, value => { if (value) analysis.value = false })
 const summary = computed(() => ledgerSummary(snapshot.value.state))
+const allBudgets = ref(false)
+const usedBudgets = computed(() => summary.value.cards.filter(row => !row.unlimited || row.spent))
+const shownBudgets = computed(() => allBudgets.value ? summary.value.cards : usedBudgets.value)
 const excluded = ref<string[]>([])
 const options = computed(() => {
   const {allPeriods,period,state} = snapshot.value
@@ -251,23 +254,22 @@ onBeforeUnmount(() => lifetime.abort())
         <div class="panel-head">
           <div>
             <h2 id="budgetHeading">{{ t('Budget') }}</h2>
-            <p class="panel-note">{{ t('Monthly limits per category. Adjust them at any time.') }}</p>
           </div>
           <button class="btn-ghost btn-small" :disabled="!ready||saving" @click="ledger.run('openAddBudgetModal')">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
             <span>{{ t('Add category') }}</span>
           </button>
         </div>
-        <div id="budgetSummary" class="summary-strip" :class="{ 'has-unlimited': summary.unlimitedCount }" :aria-label="t('Budget overview')">
+        <div v-if="!summary.allUnlimited" id="budgetSummary" class="summary-strip" :class="{ 'has-unlimited': summary.unlimitedCount }" :aria-label="t('Budget overview')">
           <div><span>{{ t(summary.unlimitedCount ? 'Capped budgets' : 'Monthly plan') }}</span><strong class="num">{{ summary.allUnlimited ? t('Unlimited') : fmt(summary.budget) }}</strong></div>
           <div><span>{{ t('Used') }}</span><strong class="num">{{ summary.allUnlimited ? '—' : summary.pct + '%' }}</strong></div>
           <div><span>{{ t(summary.available >= 0 ? 'Available' : 'Over plan') }}</span><strong class="num" :class="{'is-over': summary.available < 0}">{{ summary.allUnlimited ? '—' : fmt(summary.available) }}</strong></div>
           <div v-if="summary.unlimitedCount"><span>{{ t('Unlimited category spending') }}</span><strong class="num">{{ fmt(summary.unlimitedSpent) }}</strong></div>
         </div>
         <div id="budgetTracker" class="budget-grid">
-          <article v-for="row in summary.cards" :key="row.category.id" class="budget-item" :class="{'is-over': row.over}">
+          <article v-for="row in shownBudgets" :key="row.category.id" class="budget-item" :class="{'is-over': row.over}">
             <div class="budget-item-head"><span class="budget-name"><FinanceIcon :glyph="icon(row.category)" :size="15" /><span dir="auto">{{ row.name }}</span></span><button type="button" class="icon-btn" :title="t('Edit budget')" :aria-label="t('Edit {label} budget', { label: row.name })" @click="ledger.run('openEditBudgetModal', row.category.id)"><FinanceIcon glyph="edit" :size="13" /></button></div>
-            <div class="budget-amount-row"><div><span>{{ t('Spent') }}</span><strong class="num">{{ fmt(row.spent) }}</strong></div><div><span>{{ t(row.unlimited ? 'Limit' : row.over ? 'Over' : 'Remaining') }}</span><strong class="num">{{ row.unlimited ? t('Unlimited') : fmt(row.remaining) }}</strong></div></div>
+            <div class="budget-amount-row"><div><span>{{ t('Spent') }}</span><strong class="num">{{ fmt(row.spent) }}</strong></div><div v-if="!row.unlimited"><span>{{ t(row.over ? 'Over' : 'Remaining') }}</span><strong class="num">{{ fmt(row.remaining) }}</strong></div></div>
             <div v-if="!row.unlimited" class="progress-track" role="progressbar" :aria-label="t('{category} budget usage', {category:row.name})" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.min(Math.round(row.pct), 100)"><div class="progress-fill" :style="{ width: Math.min(row.pct, 100) + '%', background: row.over ? 'var(--rust)' : 'var(--jade)' }"></div></div>
             <span v-if="row.over" class="tag tag-rust over-note">{{ t('↑ {amount} over', { amount: fmt(-row.remaining) }) }}</span>
             <div class="budget-item-foot"><span v-if="row.unlimited">{{ t('No spending cap') }}</span><template v-else><span>{{ Math.round(row.pct) }}% {{ t('used') }}</span><span class="num">{{ fmt(row.category.target) }} {{ t('limit') }}</span><div v-if="menu" id="activeContextMenu" ref="menuElement" class="context-menu" :style="{left:menu.x + 'px',top:menu.y + 'px'}">
@@ -278,6 +280,7 @@ onBeforeUnmount(() => lifetime.abort())
           </article>
           <FinanceEmpty v-if="!summary.cards.length" glyph="layout" :title="t('No budget categories yet')" :hint="t('Add a category to start tracking where the money goes.')" />
         </div>
+        <button v-if="usedBudgets.length < summary.cards.length" type="button" id="toggleBudgets" class="btn-ghost btn-small screen-only" :aria-expanded="allBudgets" aria-controls="budgetTracker" @click="allBudgets=!allBudgets">{{ allBudgets ? t('Show only budgets in use') : t('Show all {count} categories',{count:number(summary.cards.length)}) }}</button>
         <table class="print-only print-budget-table" :aria-label="t('Budget report')">
           <thead>
             <tr>
@@ -292,7 +295,7 @@ onBeforeUnmount(() => lifetime.abort())
         </table>
       </section>
 
-      <FinanceCharts :state="snapshot.state" :currency="snapshot.currency" :t="t" />
+      <FinanceCharts v-if="summary.cards.some(row=>row.spent) || snapshot.state.incomes?.length" :state="snapshot.state" :currency="snapshot.currency" :t="t" />
 
       </div>
       <footer class="page-footer screen-only">

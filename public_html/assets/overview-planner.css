@@ -70,7 +70,7 @@
 .plan-button:focus-visible,.plan-days:focus-visible,.plan-item:focus-visible,.plan-icon-link:focus-visible,.plan-inbox-footer:focus-visible,.plan-search:focus-within{
   outline:2px solid var(--plan-focus);outline-offset:2px;
 }
-.plan-layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(210px,22%,275px);gap:14px;align-items:stretch}
+.plan-layout{display:grid;grid-template-columns:clamp(230px,27%,340px) minmax(0,1fr);gap:14px;align-items:stretch}
 .plan-schedule,.plan-inbox{min-width:0;border:1px solid var(--plan-outline);border-radius:14px;background:var(--plan-panel);overflow:hidden}
 .plan-schedule{display:flex;flex-direction:column}
 .plan-rangebar,.plan-inbox-header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 15px;min-height:65px;background:var(--plan-header);border-block-end:1px solid var(--plan-outline)}
@@ -133,7 +133,7 @@
 .plan-inbox-footer{display:flex;justify-content:space-between;gap:8px;padding:12px 14px;margin-block-start:auto;border-block-start:1px solid var(--plan-outline);color:var(--plan-text);text-decoration:none;font-size:.8125rem;font-weight:650}
 .plan-inbox-footer:hover{background:var(--plan-weak);color:var(--plan-text)}
 @media(max-width:1110px){
-  .plan-layout{grid-template-columns:minmax(0,1fr) minmax(178px,23%)}
+  .plan-layout{grid-template-columns:minmax(200px,28%) minmax(0,1fr)}
   .plan-days{grid-template-columns:43px repeat(3,minmax(0,1fr))}
   .plan-inbox-list{padding-inline:7px}
 }
