@@ -145,18 +145,18 @@ const server = createServer(async (req, res) => {
       }
       if (name === '/assistant-chat.php/message') {
         assert.match(body.message,/add (a )?task/i)
-        proposal = {id:'fixture-proposal',label:'Add Chat fixture task',key:'edi_todos_v1'}
-        proposalBaseline = state.has(proposal.key) ? revision(state.get(proposal.key)) : null
+        proposal = {id:'fixture-proposal',changes:['Add Chat fixture task'],keys:['edi_todos_v1']}
+        proposalBaseline = state.has(proposal.keys[0]) ? revision(state.get(proposal.keys[0])) : null
         return json(res,{reply:'Confirm to add this task.',proposal})
       }
       if (name === '/assistant-chat.php/apply') {
         assert.equal(body.id,proposal.id)
-        const key = proposal.key
+        const key = proposal.keys[0]
         const current = state.get(key)
         const currentRevision = current ? revision(current) : null
         // Model the server's one-use proposal and both optimistic-lock checks.
         proposal = null
-        if (body.revision !== proposalBaseline || currentRevision !== proposalBaseline) {
+        if (body.revisions[key] !== proposalBaseline || currentRevision !== proposalBaseline) {
           return json(res,{error:'The workspace changed. Ask again.'},409)
         }
         const todo = current ? JSON.parse(current) : {lists:[],tasks:[]}
@@ -164,7 +164,7 @@ const server = createServer(async (req, res) => {
         const value = JSON.stringify(todo)
         state.set(key,value)
         proposal = null
-        return json(res,{reply:'Task added.',changed:{key,value,revision:revision(value)}})
+        return json(res,{reply:'Task added.',updates:{[key]:{value,revision:revision(value)}}})
       }
       if (name === '/assistant-chat.php/cancel') {
         assert.equal(body.id,proposal.id)

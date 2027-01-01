@@ -320,9 +320,6 @@ assert.match(looked.reply,/^Seen: \{"today"/);
 assert.match(looked.reply,/"looking_at":\{"page":"todo"\}/);
 assert.equal(looked.partial,false);
 await chat('message',{message:'Tools: rank',view:{page:'nowhere'}},{want:422});
-const toolProposal = (await chat('message',{message:'Tools: propose'})).data.proposal;
-assert.match(toolProposal.label,/From tools/);
-await chat('cancel',{id:toolProposal.id});
 assert.deepEqual(Object.keys(savedAi).sort(),['baseUrl','connections','csrf','features','hasKey','model','provider','providers']);
 accounts.returning = new Map();
 const visit = await login('returning', owner, secret);
@@ -360,38 +357,40 @@ assert.equal((await aiAction({action:'use',id:routerId})).data.model,'test/chat'
 assert.equal((await aiAction({action:'remove',id:added.connections[1].id})).data.connections.length,1);
 const originalTodos = (await request('/state.php',auth)).data;
 const todoProposal = (await chat('message',{message:'Add task: Call Zoë'})).data.proposal;
-assert.equal(todoProposal.key,'edi_todos_v1');
-assert.match(todoProposal.label,/Call Zoë/);
+assert.deepEqual(todoProposal.keys,['edi_todos_v1']);
+assert.match(todoProposal.changes[0],/Call Zoë/);
 assert.equal((await request('/state.php',auth)).data.data.edi_todos_v1,originalTodos.data.edi_todos_v1);
-await chat('apply',{id:todoProposal.id,revision:null},{session:'other',csrf:second.csrf,want:409});
-const todo = (await chat('apply',{id:todoProposal.id,revision:originalTodos.revisions.edi_todos_v1 ?? null})).data.changed;
+await chat('apply',{id:todoProposal.id,revisions:{edi_todos_v1:null}},{session:'other',csrf:second.csrf,want:409});
+const todo = (await chat('apply',{id:todoProposal.id,revisions:{edi_todos_v1:originalTodos.revisions.edi_todos_v1 ?? null}})).data.updates.edi_todos_v1;
 assert.equal(JSON.parse(todo.value).tasks.at(-1).title,'Call Zoë');
-await chat('apply',{id:todoProposal.id,revision:todo.revision},{want:409});
+await chat('apply',{id:todoProposal.id,revisions:{edi_todos_v1:todo.revision}},{want:409});
 assert.match((await chat('message',{message:'Show my tasks'})).data.reply,/Call Zoë/);
 const cancelled = (await chat('message',{message:'Add task: Never create me'})).data.proposal;
 await chat('cancel',{id:cancelled.id});
-await chat('apply',{id:cancelled.id,revision:todo.revision},{want:409});
+await chat('apply',{id:cancelled.id,revisions:{edi_todos_v1:todo.revision}},{want:409});
 const stale = (await chat('message',{message:'Add task: Stale'})).data.proposal;
-await request('/state.php',{...auth,method:'PUT',body:{key:todo.key,revision:todo.revision,
+await request('/state.php',{...auth,method:'PUT',body:{key:'edi_todos_v1',revision:todo.revision,
     value:JSON.stringify({...JSON.parse(todo.value),sort:'created'})}});
-await chat('apply',{id:stale.id,revision:todo.revision},{want:409});
+await chat('apply',{id:stale.id,revisions:{edi_todos_v1:todo.revision}},{want:409});
 const chatGoal = (await request('/api/v1/goals',{token:bearer,method:'POST',want:201,
     body:{title:'Étude pilote',progressSource:'measure',measures:[{metric:'Pages',target:50,current:0}]}})).data.data;
 const goalsBefore = (await request('/state.php',auth)).data;
 const goalProposal = (await chat('message',{message:'Move Étude pilote to 30 percent'})).data.proposal;
-assert.equal(goalProposal.key,'edi_goals_v1');
-const goalResult = (await chat('apply',{id:goalProposal.id,revision:goalsBefore.revisions.edi_goals_v1})).data.changed;
+assert.deepEqual(goalProposal.keys,['edi_goals_v1']);
+const goalResult = (await chat('apply',{id:goalProposal.id,revisions:{edi_goals_v1:goalsBefore.revisions.edi_goals_v1}})).data.updates.edi_goals_v1;
 assert.equal(JSON.parse(goalResult.value).goals.find(goal=>goal.id===chatGoal.id).measures[0].current,15);
 assert.match((await chat('message',{message:'Show my goals'})).data.reply,/Étude pilote — 30%/);
 assert.equal((await chat('message',{message:'Delete every goal'})).data.proposal,undefined);
-const applyChatProposal = async (message) => {
+const applyChatProposal = async (message, options = {}) => {
     const before = (await request('/state.php',auth)).data;
-    const proposal = (await chat('message',{message})).data.proposal;
+    const proposal = (await chat('message',{message},options)).data.proposal;
     assert.ok(proposal);
-    return (await chat('apply',{id:proposal.id,revision:before.revisions[proposal.key] ?? null})).data.changed;
+    const revisions = Object.fromEntries(proposal.keys.map(key => [key,before.revisions[key] ?? null]));
+    const {updates,...rest} = (await chat('apply',{id:proposal.id,revisions},options)).data;
+    return {...rest,updates,...updates[proposal.keys[0]]};
 };
 const noteChange = await applyChatProposal('Create a note');
-assert.equal(noteChange.key,'edi_notes_v1');
+assert.deepEqual(Object.keys(noteChange.updates),['edi_notes_v1']);
 assert.equal(JSON.parse(noteChange.value).notes.find(n=>n.title==='Assistant fixture').body,'Notes fixture body');
 const noteUpdate = await applyChatProposal('Update the note');
 assert.equal(JSON.parse(noteUpdate.value).notes.find(n=>n.title==='Assistant fixture').body,'Updated fixture');
@@ -404,10 +403,21 @@ const createdGoal = await applyChatProposal('Create goal');
 assert.equal(JSON.parse(createdGoal.value).goals.at(-1).title,'New goal');
 const assistantHabit = (await request('/habittify/api.php?route=habits',{...auth,method:'POST',want:201,body:{name:'Assistant Reading'}})).data.habit;
 const habitProposal = (await chat('message',{message:'Mark reading done'})).data.proposal;
-assert.equal(habitProposal.key,'habit_completion');
-assert.equal((await chat('apply',{id:habitProposal.id,revision:null})).data.habitChanged,true);
+assert.deepEqual(habitProposal.keys,[]);
+assert.equal((await chat('apply',{id:habitProposal.id,revisions:{}})).data.habitsChanged,true);
 const habitData = (await request('/api/v1/habits/today',{token:bearer})).data.data;
 assert.equal(habitData.habits.find(h=>h.id===assistantHabit.id).done,true);
+// Several changes are one decision: a saved document, a handoff and a habit together.
+// This session has not fallen back to the prompt without tools.
+accounts.tools = new Map();
+const withTools = {session:'tools',csrf:(await login('tools', owner, secret)).csrf};
+const together = await applyChatProposal('Tools: propose',withTools);
+assert.equal(together.reply,'All 3 changes were saved.');
+const planned = JSON.parse(together.value).tasks.find(t=>t.title==='From tools');
+assert.equal(planned.due,'2027-03-01');
+assert.deepEqual([together.habitsChanged,together.handoffsChanged],[true,true]);
+const queued = (await request('/todo-handoffs.php?id='+encodeURIComponent(planned.id),auth)).data.data.handoff;
+assert.deepEqual([queued.state,queued.purpose],['ready','plan']);
 
 
 assert.notEqual(second.user_id, first.user_id);

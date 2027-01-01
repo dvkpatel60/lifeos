@@ -2192,5 +2192,7 @@
   "Plan it": "Planifier",
   "What now?": "Et maintenant ?",
   "What should I do in the next 30 minutes?": "Que devrais-je faire dans les 30 prochaines minutes ?",
-  "Partial answer: this question reached its limit.": "Réponse partielle : cette question a atteint sa limite."
+  "Partial answer: this question reached its limit.": "Réponse partielle : cette question a atteint sa limite.",
+  "{count} proposed changes": "{count} modifications proposées",
+  "Confirm all": "Tout confirmer"
 }

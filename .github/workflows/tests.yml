@@ -78,6 +78,7 @@ jobs:
           php tests/agent_tokens_test.php
           php tests/todo_handoff_test.php
           php tests/assistant_tools_test.php
+          php tests/assistant_changes_test.php
 
       - name: Run MySQL migration regressions
         env:

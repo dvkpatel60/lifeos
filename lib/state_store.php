@@ -64,7 +64,9 @@ final class StateStore
     public function mutate(array $defaults, callable $mutator, ?array $expectedRevisions = null): mixed
     {
         ksort($defaults);
-        $this->db->beginTransaction();
+        // Inside a wider transaction, its owner commits or rolls back.
+        $owner = !$this->db->inTransaction();
+        if ($owner) $this->db->beginTransaction();
         try {
             $mysql = $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
             $insert = $this->db->prepare($mysql
@@ -106,10 +108,10 @@ final class StateStore
                 }
                 $write->execute([$json, $key]);
             }
-            $this->db->commit();
+            if ($owner) $this->db->commit();
             return $result;
         } catch (Throwable $error) {
-            if ($this->db->inTransaction()) $this->db->rollBack();
+            if ($owner && $this->db->inTransaction()) $this->db->rollBack();
             throw $error;
         }
     }
