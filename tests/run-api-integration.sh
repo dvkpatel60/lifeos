@@ -21,6 +21,8 @@ app="$(php -r 'echo json_decode(file_get_contents(".secrets/api-test-context.jso
 php tests/api_mysql_test.php
 php tests/todo_handoff_race_test.php
 
+# Where the test plays an AI model.
+export LIFEOS_LOCAL_AI_BASE_URL=http://127.0.0.1:39186/v1
 export LIFEOS_TIMEZONE=UTC APP_ENV=testing APP_DEBUG=false APP_KEY="base64:$(php -r 'echo base64_encode(random_bytes(32));')" SESSION_DRIVER=file
 php -S "127.0.0.1:$port" -t "$app/laravel/public" "$app/laravel/public/index.php" >"$app/server.log" 2>&1 &
 server_pid="$!"

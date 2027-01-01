@@ -94,7 +94,7 @@ export async function planTodo({ ask, detail, today, playbooks = { all: [], save
   await onProgress('Writing the plan.')
   const { searches, ...kept } = brief ?? {}
   const context = { ...input, ...(brief && { brief: kept }), ...(facts?.findings.length && { findings: facts.findings }), ...(prices && { offers: prices.offers }) }
-  const known = [source, JSON.stringify(facts?.findings ?? []), prices?.report ?? '', JSON.stringify(prices?.offers ?? [])].join('\n')
+  const known = [source, JSON.stringify(facts?.findings ?? []), JSON.stringify(prices?.offers ?? [])].join('\n')
   const draft = await ask(PLAN, context, validPlan(known))
   await onProgress('Checking the plan.')
   const { summary, ...proposal } = await ask(CHECK, { ...context, plan: draft }, validPlan(known))

@@ -130,13 +130,19 @@ test('disposable MySQL app: API CRUD, browser persistence and real MCP', { skip:
     const answers = [{ trivial: false, discipline: 'Tax', reason: 'Several parts.', ...inputs }, { disciplines: ['Tax'], expert_checks: ['Credits'], only_user_knows: [], look_up: ['The deadline'], source_standard: 'The tax office', stakes: 'A late fee' }, { summary: 'File on time.', ...inputs, steps: [step, step, step] }];
     answers.push(answers[2]);
     const model = createServer((req, res) => { req.resume(); res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(answers.shift()) } }], usage: { prompt_tokens: 10, completion_tokens: 10 } })); });
-    await new Promise(resolve => model.listen(0, '127.0.0.1', resolve));
+    // The app reaches only the one local address that run-api-integration.sh allows.
+    const modelUrl = process.env.LIFEOS_LOCAL_AI_BASE_URL;
+    await new Promise(resolve => model.listen(new URL(modelUrl).port, '127.0.0.1', resolve));
+    await browser('/finance-analysis.php', 'POST', { action: 'save', provider: 'openai_compatible', baseUrl: modelUrl, key: '', model: 'test' });
+    const { connections } = await (await fetch(base + '/finance-analysis.php', { headers: { Cookie: cookie, Accept: 'application/json' } })).json();
+    await browser('/planner-settings.php', 'POST', { enabled: true, connection: connections[0].id, model: 'test', limit: 1, price_input: 1, price_output: 1 });
+    const plannerToken = (await browser('/agent-tokens.php', 'POST', { name: 'Planner', scopes: ['todos:read', 'todos:agent', 'ai:plan'] }, 201)).token;
     const stateDir = await mkdtemp(join(tmpdir(), 'lifeos-planner-'));
     try {
-      const { stdout } = await promisify(execFile)(process.execPath, [fileURLToPath(new URL('../../planner/src/index.js', import.meta.url)), '--once'], { timeout: 30000, env: { PLANNER_ENABLED: 'on', PLANNER_TOKEN: agentToken, LIFEOS_BASE_URL: base,
-        PLANNER_AI_BASE_URL: `http://127.0.0.1:${model.address().port}/v1`, PLANNER_MODEL: 'test', PLANNER_MONTHLY_LIMIT_USD: '1', PLANNER_PRICE_INPUT: '1', PLANNER_PRICE_OUTPUT: '1', PLANNER_STATE_DIR: stateDir } });
-      assert.match(stdout, / planned; /);
-      assert.ok(!stdout.includes('File taxes') && !stdout.includes(agentToken), 'The log holds no content and no token');
+      const { stdout } = await promisify(execFile)(process.execPath, [fileURLToPath(new URL('../../planner/src/index.js', import.meta.url)), '--once'], { timeout: 30000, env: { PLANNER_TOKEN: plannerToken, LIFEOS_BASE_URL: base, PLANNER_STATE_DIR: stateDir } });
+      assert.match(stdout, / planned$/m);
+      assert.equal(Math.round((await browser('/planner-settings.php')).spent * 1e6), 80, 'Four answers of 20 tokens are booked');
+      assert.ok(!stdout.includes('File taxes') && !stdout.includes(plannerToken), 'The log holds no content and no token');
     } finally { model.close(); await rm(stateDir, { recursive: true, force: true }); }
     const learned = await (await fetch(base + '/api/v1/todo-agent/playbooks', { headers: { Authorization: `Bearer ${agentToken}` } })).json();
     assert.deepEqual([learned.data[0].discipline, learned.data[0].version, learned.data[0].expert_checks], ['tax', 1, ['Credits']]);
