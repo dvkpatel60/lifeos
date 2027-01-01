@@ -7,6 +7,7 @@ require_once dirname(__DIR__) . '/lib/todo_plans.php';
 
 $db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $db->exec('CREATE TABLE app_state (user_id INTEGER NOT NULL, state_key TEXT NOT NULL, state_value TEXT NOT NULL, PRIMARY KEY (user_id, state_key))');
+$db->exec('CREATE TABLE habits (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, name TEXT NOT NULL, archived INTEGER NOT NULL)');
 $db->exec('CREATE TABLE habit_logs (user_id INTEGER NOT NULL, habit_id INTEGER NOT NULL, log_date TEXT NOT NULL, done INTEGER NOT NULL)');
 $db->exec("CREATE TABLE todo_plans (user_id INTEGER NOT NULL, todo_id TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'none', dimension_id TEXT, goal_id TEXT, consequence INTEGER, estimate_minutes INTEGER, lead_days INTEGER, weekly_pace_minutes INTEGER, opportunity_ends_on TEXT, route TEXT, brief TEXT, proposed_due TEXT, proposed_due_url TEXT, proposed_due_certainty TEXT, updated_at INTEGER NOT NULL, PRIMARY KEY (user_id, todo_id))");
 $db->exec('CREATE TABLE todo_steps (user_id INTEGER NOT NULL, id TEXT NOT NULL, todo_id TEXT NOT NULL, position INTEGER NOT NULL, action TEXT NOT NULL, minutes INTEGER, payoff TEXT NOT NULL, watch_out TEXT NOT NULL, done_when TEXT NOT NULL, route TEXT, PRIMARY KEY (user_id, id))');
@@ -91,13 +92,27 @@ check($block('tax', []) === [] && $block('papers', []) === [] && $count('todo_de
 $done = static fn (string $id, string $time): array => ['id' => $id, 'done' => true, 'completedAt' => strtotime($time) * 1000];
 $seed('edi_todos_v1', ['tasks' => [['id' => 'run', 'title' => 'Plan a run'], ['id' => 'read', 'title' => 'Read'], $done('in', '2027-01-09T00:00:00Z'), $done('out', '2027-01-08T23:59:59Z'), $done('none', '2027-01-15T01:00:00Z')]]);
 foreach (['run', 'in', 'out'] as $id) $save($id, ['dimension_id' => 'health']);
-$seed('edi_growth_v1', ['version' => 1, 'plans' => [['id' => 'p1', 'dimensionId' => 'health', 'habitIds' => ['5', '6']], ['id' => 'p2', 'dimensionId' => 'health', 'habitIds' => ['5']],
-    ['id' => 'p3', 'dimensionId' => 'health', 'status' => 'archived', 'habitIds' => ['7']], new stdClass()], 'reviews' => []]);
+$growth = ['version' => 1, 'plans' => [['id' => 'p1', 'dimensionId' => 'health', 'habitIds' => ['5', '6']], ['id' => 'p2', 'dimensionId' => 'health', 'habitIds' => ['5']],
+    ['id' => 'p3', 'dimensionId' => 'health', 'status' => 'archived', 'habitIds' => ['7']], new stdClass()], 'reviews' => []];
+$seed('edi_growth_v1', $growth);
 $db->exec("INSERT INTO habit_logs VALUES (1, 5, '2027-01-15', 1), (1, 5, '2027-01-09', 1), (1, 5, '2027-01-08', 1), (1, 6, '2027-01-14', 0), (1, 7, '2027-01-14', 1), (1, 8, '2027-01-14', 1), (2, 5, '2027-01-14', 1)");
 todo_floor_save($db, 'health', 4);
 check(todo_ranking($db, $store, $now)['minimums'] === ['health' => ['minimum' => 4, 'done' => 3]], 'Counts one todo and two check-ins inside the seven days');
 check(array_key_first($ranking()) === 'run' && $ranking()['run']['reason']['code'] === 'below_minimum', 'A part of life below its minimum wins a tie');
+$suggest = static fn (): ?array => todo_ranking($db, $store, $now)['suggestion'];
+check($suggest() === ['dimensionId' => 'health', 'kind' => 'todo', 'id' => 'run', 'title' => 'Plan a run'], 'Freed time goes to the part of life below its minimum');
+todo_floor_save($db, 'rest', 2);
+check($suggest()['dimensionId'] === 'health', 'Furthest below, but nothing to suggest: the next one');
+$db->exec("INSERT INTO habits VALUES (9, 1, 'Nap', 0), (10, 1, 'Old', 1), (11, 2, 'Other account', 0)");
+$seed('edi_growth_v1', ['version' => 1, 'plans' => [['id' => 'r', 'dimensionId' => 'rest', 'habitIds' => [10, 11, 9]]], 'reviews' => []]);
+check($suggest() === ['dimensionId' => 'rest', 'kind' => 'habit', 'id' => '9', 'title' => 'Nap'], 'A linked habit when there is no todo');
+$db->exec("INSERT INTO habit_logs VALUES (1, 9, '2027-01-15', 1)");
+check(($suggest()['kind'] ?? '') === 'todo', 'Not a habit that is already done today');
+$db->exec("DELETE FROM habit_logs WHERE habit_id = 9");
+$seed('edi_growth_v1', $growth);
+todo_floor_save($db, 'rest', 0);
 todo_floor_save($db, 'health', 3);
+check($suggest() === null, 'Nothing to suggest when every minimum is reached');
 check($ranking()['run']['reason']['code'] === 'open', 'A reached minimum no longer raises todos');
 todo_floor_save($db, 'health', 0);
 check($count('dimension_floors') === 0 && todo_ranking($db, $store, $now)['minimums'] === [], 'Zero removes a minimum');

@@ -55,6 +55,14 @@ button:disabled{opacity:.55;cursor:wait}
 .dimension-foot{display:flex;gap:16px;font-size:12px;color:var(--text-tertiary)}
 .dimension-foot b{color:var(--text-secondary);font-weight:600;margin-left:2px}
 
+.dimension-minimum{margin-left:auto;white-space:nowrap}
+.dimension-minimum.is-met b{color:var(--good)}
+.minimum{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:0 0 24px;font-size:14px;color:var(--text-secondary)}
+.minimum label{font-weight:600;color:var(--text)}
+.minimum input:not([type=checkbox]){width:88px;margin:0}
+.minimum p{margin:0}
+.minimum .minimum-error{flex-basis:100%;color:var(--danger,#d8543a)}
+
 /* Selected dimension */
 .detail{margin-bottom:64px}
 .detail-head{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-bottom:24px}
