@@ -6,6 +6,7 @@ edi-life-os-shared-host.zip
 /intro.gif
 node_modules/
 /planner/state/
+/planner/shopping.json
 .env
 .env.*
 !.env.example
