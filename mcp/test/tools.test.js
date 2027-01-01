@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stableToolNames } from './tool-contract.js';
+import { stableToolNames, todoReadTools, todoTools } from './tool-contract.js';
 import { createClient } from '../src/client.js';
 import { toolDefinitions, executeTool } from '../src/tools.js';
+import { agentScopes } from '../src/todo-tools.js';
 
 const token = 'test-' + 'x'.repeat(64);
 const response = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -12,7 +13,7 @@ const query = c => toolDefinitions(c).find(t => t.name === 'lifeos_query');
 test('all stable tools have schemas and destructive annotations', () => {
   const tools = toolDefinitions(client(async () => response({ data: {} })));
   assert.deepEqual(tools.map(t => t.name).sort(), stableToolNames);
-  assert.deepEqual(tools.filter(t => t.annotations.readOnlyHint).map(t => t.name), ['lifeos_query']);
+  assert.deepEqual(tools.filter(t => t.annotations.readOnlyHint).map(t => t.name), ['lifeos_list_todos', 'lifeos_get_todo', 'lifeos_query']);
   for (const t of tools.filter(t => /delete_(goal|task|note|notepad_document)$/.test(t.name))) {
     assert.match(t.description, /Permanently delete/);
     assert.equal(t.annotations.destructiveHint, true);
@@ -147,4 +148,35 @@ test('task search and custom fields use the API contract, including Unicode limi
   assert.equal((await executeTool(create, {source:'goal',goal_id:'g',title:'Goal',custom_fields:[unicode]})).isError,true);
   assert.equal((await executeTool(update, {id:'one',patch:{custom_fields:[]}})).isError,undefined);
   assert.deepEqual(calls[2][2].body,{custom_fields:[]});
+});
+
+test('an agent token is offered only the tools its permissions allow', async () => {
+  const names = scopes => toolDefinitions(client(async () => response({ data: {} })), scopes).map(t => t.name).sort();
+  assert.deepEqual(names(['todos:read', 'todos:agent']), todoTools);
+  assert.deepEqual(names(['todos:read']), todoReadTools);
+  const agentToken = 'lifeos_agent_' + 'a'.repeat(64);
+  const readOnly = client(async url => { assert.equal(url.pathname, '/api/v1/todo-agent'); return response({ data: { agent: { scopes: ['todos:read'] } } }); });
+  assert.deepEqual(await agentScopes(readOnly, agentToken), ['todos:read']);
+  assert.deepEqual(await agentScopes(client(async () => { throw new Error('offline'); }), agentToken), ['todos:read', 'todos:agent']);
+  assert.equal(await agentScopes(client(async () => assert.fail('The full-access token needs no lookup')), token), null);
+});
+test('todo tools send the claim with every write and refuse unknown plan fields', async () => {
+  const calls = [];
+  const definitions = toolDefinitions(client(async (url, options) => { calls.push([options.method, url.pathname, options.body && JSON.parse(options.body)]); return response({ data: null }); }));
+  const run = (name, args) => executeTool(definitions.find(t => t.name === name), args);
+  const held = { id: 'a/b', claim_id: 'c' };
+  await run('lifeos_claim_todo', { purpose: 'plan' });
+  await run('lifeos_claim_todo', { id: 'a/b', lease_minutes: 5 });
+  await run('lifeos_ask_question', { ...held, question: 'Q?', suggested_answer: 'A' });
+  await run('lifeos_finish_todo', { ...held, report: 'R' });
+  assert.deepEqual(calls, [
+    ['POST', '/api/v1/todo-agent/next/claim', { purpose: 'plan' }],
+    ['POST', '/api/v1/todo-agent/a%2Fb/claim', { lease_minutes: 5 }],
+    ['POST', '/api/v1/todo-agent/a%2Fb/ask', { claim_id: 'c', question: 'Q?', suggested_answer: 'A' }],
+    ['POST', '/api/v1/todo-agent/a%2Fb/finish', { claim_id: 'c', report: 'R' }],
+  ]);
+  for (const plan of [{ state: 'accepted' }, { due: '2027-01-01' }, { consequence: 4 }, { steps: [{ minutes: 5 }] }]) {
+    assert.equal((await run('lifeos_propose_plan', { ...held, plan })).isError, true, JSON.stringify(plan));
+  }
+  assert.equal(calls.length, 4);
 });

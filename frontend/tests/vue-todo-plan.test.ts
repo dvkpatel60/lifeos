@@ -83,7 +83,7 @@ describe('Plan panel',()=>{
     await wrapper.get('[data-sub="s1"] input[type=checkbox]').setValue(true); await settle()
     expect(wrapper.get('.plan-next strong').text()).toBe('Step s2')
     await wrapper.get('[data-sub="s2"] input[type=checkbox]').setValue(true); await settle()
-    expect(wrapper.get('.plan').text()).toContain('Every step is done.')
+    expect(wrapper.get('[aria-labelledby=planHeading]').text()).toContain('Every step is done.')
   })
   it('can accept again after a failure without adding steps twice',async()=>{
     plans.one=proposal; failPatch=1

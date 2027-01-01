@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { LifeOsError } from './client.js';
+import { todoTools } from './todo-tools.js';
 
 const id = z.string().min(1).max(128).describe('Existing LifeOS resource ID.');
 const title = z.string().trim().min(1).max(200);
@@ -33,10 +34,13 @@ const secretQuery = args => ({ include_secret: args.include_secret ? '1' : undef
 const splitTask = ({ id: taskId, source, goal_id, board_id, ...body }) => ({ taskId, body, query: { source, goal_id, board_id } });
 const splitNote = ({ id: noteId, include_secret, ...body }) => ({ noteId, body, query: secretQuery({ include_secret }) });
 
-export function toolDefinitions(client) {
+/** An agent's own token (scopes) reaches only the todo tools, so only those are offered. */
+export function toolDefinitions(client, scopes = null) {
   const call = (method, path, options) => client.request(method, path, options);
   const definitions = [];
   const add = (name, description, schema, execute, readOnly = false, destructive = false, idempotent = readOnly) => definitions.push({ name, description, schema, execute, annotations: { readOnlyHint: readOnly, destructiveHint: destructive, idempotentHint: idempotent, openWorldHint: false } });
+  todoTools(client, add, scopes);
+  if (scopes !== null) return definitions;
   // One read tool instead of a list/get pair per domain, so models pick between fewer near-duplicate tools.
   const notepadFields = {title: z.string().max(100).optional(), body: z.string().max(100000).optional(), format: z.enum(['markdown', 'html']).optional()};
   const queries = {

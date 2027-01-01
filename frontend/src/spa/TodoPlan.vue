@@ -3,13 +3,14 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import type { Subtask } from './todo-model'
 import { loadDimensions, type Dimension } from './useTodoRanking'
 import { useTodoPlan, type Step } from './useTodoPlan'
+import { HANDOFFS_CHANGED } from './handoffs'
 
 const props = defineProps<{
   taskId:string; stored:boolean; due:string; subtasks:Subtask[]
   t:(key:string, params?:Record<string,unknown>)=>string; num:(value:number)=>string; dateLabel:(date:string)=>string
   addSteps:(steps:Step[])=>Promise<boolean>
 }>()
-const emit = defineEmits<{saved:[]; due:[date:string]}>()
+const emit = defineEmits<{saved:[]; due:[date:string]; decided:[]}>()
 const {plan,loadFailed,saveFailed,unsent,busy,load,patch,setInput} = useTodoPlan(props.taskId,()=>emit('saved'))
 
 const MAX_MINUTES = 100000, MAX_DAYS = 3650
@@ -62,9 +63,10 @@ async function accept() {
   accepting.value = true; acceptFailed.value = false
   try { acceptFailed.value = !(await props.addSteps(plan.value.steps) && await patch({state:'accepted'})) }
   finally { accepting.value = false }
+  if (!acceptFailed.value) emit('decided')
   await keepFocus()
 }
-async function setState(state:'proposed'|'dismissed') { acceptFailed.value = false; await patch({state}); await keepFocus() }
+async function setState(state:'proposed'|'dismissed') { acceptFailed.value = false; if (await patch({state}) && state==='dismissed') emit('decided'); await keepFocus() }
 function edit() {
   draft.value = (plan.value?.steps ?? []).map(step=>({id:step.id,action:step.action,minutes:step.minutes ?? ''}))
   void nextTick(()=>section.value?.querySelector<HTMLInputElement>('.plan-edit input')?.focus())
@@ -81,9 +83,11 @@ watch(()=>props.stored,stored=>{ if(stored && !plan.value) void load() },{immedi
 const refresh = () => { if (props.stored && !draft.value && !accepting.value) void load() }
 onMounted(async()=>{
   window.addEventListener('focus',refresh)
+  // An agent may have proposed something meanwhile.
+  window.addEventListener(HANDOFFS_CHANGED,refresh)
   dimensions.value = await loadDimensions().catch(()=>[])
 })
-onBeforeUnmount(()=>window.removeEventListener('focus',refresh))
+onBeforeUnmount(()=>{ window.removeEventListener('focus',refresh); window.removeEventListener(HANDOFFS_CHANGED,refresh) })
 </script>
 
 <template>

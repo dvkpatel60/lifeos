@@ -117,7 +117,7 @@ input[type="date"] { height: 34px; padding: 0 10px; border: 1px solid var(--bord
 .task-column-head p { margin: 5px 0 0; color: var(--muted); font-size: 12.5px; }
 .column-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 
-.quick-add { display: grid; grid-template-columns: auto minmax(0, 1fr) 126px 106px auto; align-items: center; gap: 8px; margin-bottom: 14px; padding: 6px 6px 6px 12px; border: 1px solid var(--border); border-radius: 13px; background: var(--surface-2); transition: border-color .15s, box-shadow .15s; }
+.quick-add { display: grid; grid-template-columns: auto minmax(0, 1fr) 126px 106px auto auto; align-items: center; gap: 8px; margin-bottom: 14px; padding: 6px 6px 6px 12px; border: 1px solid var(--border); border-radius: 13px; background: var(--surface-2); transition: border-color .15s, box-shadow .15s; }
 .quick-add:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .quick-add > svg { color: var(--accent); stroke-width: 2.4; }
 .quick-add #quickTitle { width: 100%; min-width: 0; height: 36px; padding: 0 4px; border: 0; outline: 0; background: transparent; font-size: 14px; }
@@ -126,6 +126,17 @@ input[type="date"] { height: 34px; padding: 0 10px; border: 1px solid var(--bord
 .quick-add #quickDue { width: 100%; min-width: 0; height: 36px; padding: 0 8px; font-size: 12px; }
 .quick-add #quickPriority { width: 100%; min-width: 0; height: 36px; padding: 0 8px; font-size: 12px; }
 .quick-add .btn-primary { height: 36px; padding: 0 14px; border-radius: 9px; }
+.quick-add .ghost-btn { height: 36px; white-space: nowrap; }
+.quick-add .ghost-btn:disabled { opacity: .55; cursor: default; }
+/* Beside an open task, or on a smaller screen, the column is too narrow for one row. */
+.has-detail .quick-add { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto; padding: 8px; }
+.has-detail .quick-add > svg { display: none; }
+.has-detail .quick-add #quickTitle { grid-column: 1 / -1; padding: 0 6px; }
+@media (max-width: 1200px) {
+  .quick-add { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto; padding: 8px; }
+  .quick-add > svg { display: none; }
+  .quick-add #quickTitle { grid-column: 1 / -1; padding: 0 6px; }
+}
 
 .task-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .task { position: relative; display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); cursor: pointer; transition: border-color .15s, background .15s, transform .15s; }
@@ -251,6 +262,19 @@ input[type="date"] { height: 34px; padding: 0 10px; border: 1px solid var(--bord
 .plan-actions button:disabled { opacity: .55; cursor: default; }
 .plan-note { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
 .plan-note.error { color: var(--danger); }
+.handoff-status { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.handoff-status .ghost-btn { flex-shrink: 0; }
+.handoff .question { border-color: var(--accent); }
+.handoff .suggested { height: auto; min-height: 36px; margin-top: 8px; padding: 8px 14px; line-height: 1.4; white-space: normal; overflow-wrap: anywhere; }
+.handoff-reply { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-top: 8px; }
+.handoff-reply input { min-width: 0; height: 38px; padding: 0 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2); color: var(--text); font-size: 13px; }
+.handoff-reply .ghost-btn { height: 38px; }
+.handoff button:disabled { opacity: .55; cursor: default; }
+.handoff-report { margin: 4px 0 8px; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.plan-later .handoff-log { padding: 0; gap: 12px; list-style: none; }
+.plan-later .handoff-entry { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; color: var(--muted); font-size: 12px; }
+.handoff-entry b { color: var(--text-secondary); font-weight: 600; }
+.handoff-log p { margin: 2px 0 0; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .plan-edit { display: flex; flex-direction: column; gap: 8px; }
 .plan-edit-row { display: grid; grid-template-columns: minmax(0, 1fr) 76px auto; align-items: center; gap: 6px; }
 .plan-edit-row input, .plan-inputs input { min-width: 0; height: 38px; padding: 0 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2); color: var(--text); font-size: 13px; }
@@ -298,7 +322,8 @@ input[type="date"] { height: 34px; padding: 0 10px; border: 1px solid var(--bord
   .task-column { min-height: 0; padding: 14px 12px 12px; }
   .task-column-head { flex-direction: column; }
   .column-actions { justify-content: flex-start; }
-  .quick-add { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; padding: 8px; }
+  .quick-add { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto; gap: 8px; padding: 8px; }
+  .quick-add .ghost-btn { height: 38px; }
   .quick-add > svg { display: none; }
   .quick-add #quickTitle { grid-column: 1 / -1; height: 40px; padding: 0 6px; font-size: 16px; }
   .quick-add #quickDue, .quick-add #quickPriority { width: 100%; min-width: 0; height: 38px; font-size: 12.5px; }

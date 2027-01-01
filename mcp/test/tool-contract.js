@@ -1,6 +1,11 @@
 // Published MCP surface: keeping this list explicit catches accidental
 // removals, renames, additions and duplicates in unit and stdio tests.
+export const todoReadTools = ['lifeos_get_todo', 'lifeos_list_todos'];
+export const todoTools = [...todoReadTools,
+  'lifeos_claim_todo', 'lifeos_report_progress', 'lifeos_propose_plan', 'lifeos_ask_question',
+  'lifeos_release_todo', 'lifeos_finish_todo', 'lifeos_suggest_todo'].sort();
 export const stableToolNames = [
+  ...todoTools,
   'lifeos_query',
   'lifeos_create_goal', 'lifeos_update_goal', 'lifeos_delete_goal',
   'lifeos_create_task', 'lifeos_update_task', 'lifeos_complete_task', 'lifeos_delete_task',

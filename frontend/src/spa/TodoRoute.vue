@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import TodoHabits from './TodoHabits.vue'
+import TodoHandoff from './TodoHandoff.vue'
 import TodoPlan from './TodoPlan.vue'
 import TodoTaskRow from './TodoTaskRow.vue'
 import { avoidFriday, nextDue, REPEATS, type Repeat, inView, LIST_COLORS, normalize, sortTasks, splitNow, VIEWS, type Priority, type Sort, type Subtask, type Task } from './todo-model'
 import { reasonText, useTodoRanking } from './useTodoRanking'
 import type { Step } from './useTodoPlan'
+import { changeHandoff } from './handoffs'
 import { loadClassicScript } from './classic'
 import css from '../../../public_html/todo/static/style.css?raw'
 
@@ -112,6 +114,7 @@ const subtaskTitle = computed({
 })
 const parkedSubtask = computed(() => [...subtaskDrafts.values()].some(draft => !!draft.trim()))
 const quickInput = ref<HTMLInputElement>(), searchInput = ref<HTMLInputElement>(), subtaskInput = ref<HTMLInputElement>()
+const handoffPanel = ref<InstanceType<typeof TodoHandoff>>()
 const listInput = ref<HTMLInputElement>(), detailTitle = ref<HTMLTextAreaElement>(), viewTitle = ref<HTMLElement>()
 const sidebar = ref<HTMLElement>(), sidebarOpenButton = ref<HTMLButtonElement>(), sidebarToggle = ref<HTMLButtonElement>()
 const mobile = ref(false), sidebarOpen = ref(false), collapsed = ref(false)
@@ -214,11 +217,27 @@ const newId = () => browser.lifeOsRecordUuid ? browser.lifeOsRecordUuid() : cryp
 function addTask() {
   const title=quickTitle.value.trim()
   if(!title) return
-  const now=Date.now()
-  data.value.tasks.push({id:newId(),title,notes:'',due:quickDue.value || (data.value.view==='today'?today.value:''),priority:quickPriority.value,listId:activeList.value?.id ?? null,done:false,subtasks:[],createdAt:now,updatedAt:now,completedAt:null})
+  const now=Date.now(), id=newId()
+  data.value.tasks.push({id,title,notes:'',due:quickDue.value || (data.value.view==='today'?today.value:''),priority:quickPriority.value,listId:activeList.value?.id ?? null,done:false,subtasks:[],createdAt:now,updatedAt:now,completedAt:null})
   quickTitle.value=''; quickDue.value=''; quickPriority.value='none'; edit()
   // In Now a new task may join the closed list, so confirm that it was saved.
   if (isNow.value) notify(t('Task added'))
+  return id
+}
+/** The task is saved like any other; only then is an agent asked to plan it. */
+async function planTask() {
+  const id=addTask()
+  if (!id) return quickInput.value?.focus()
+  try {
+    if (!await settled()) throw new Error('Not saved')
+    await changeHandoff(id,{action:'give',purpose:'plan'})
+    notify(t('Task added. It is waiting for an agent to plan it.'))
+  } catch { notify(t('The plan was not requested. Open the task to try again.')) }
+}
+/** Waits for the running save and reports whether everything is stored. */
+async function settled() {
+  while (writing) await new Promise(resolve=>setTimeout(resolve,50))
+  return !dirty
 }
 function clearCompleted() {
   const done=completed.value.slice()
@@ -289,8 +308,7 @@ async function addSteps(id:string, steps:Step[]):Promise<boolean> {
     touch(task)
   }
   edit()
-  while (writing) await new Promise(resolve=>setTimeout(resolve,50))
-  return !dirty
+  return settled()
 }
 function changeSubtask(sub:Subtask, content:Partial<Pick<Subtask,'title'|'done'>>) {
   const task=current.value
@@ -483,6 +501,7 @@ onBeforeUnmount(()=>{disposed=true;lifetime.abort();clearTimeout(saveTimer);clea
             <option value="medium">{{t('Medium')}}</option>
             <option value="high">{{t('High')}}</option>
           </select>
+          <button type="button" class="ghost-btn" id="planIt" :disabled="!quickTitle.trim()" :title="t('Add the task and ask an agent for a plan')" @click="planTask">{{t('Plan it')}}</button>
           <button type="submit" class="btn-primary">{{t('Add')}}</button>
         </form>
 
@@ -560,8 +579,10 @@ onBeforeUnmount(()=>{disposed=true;lifetime.abort();clearTimeout(saveTimer);clea
           </label>
         </div>
 
+        <TodoHandoff :key="'agent-'+current.id" ref="handoffPanel" :task="current" :stored="saveState==='saved'" :locale="browser.lifeOsI18n.locale()" :t="t" :num="num" :date-label="dueLabel"
+          @complete="setDone(current,true)" @copied="notify(t('Brief copied'))"/>
         <TodoPlan :key="current.id" :task-id="current.id" :stored="saveState==='saved'" :due="current.due" :subtasks="current.subtasks" :t="t" :num="num" :date-label="dueLabel"
-          :add-steps="steps=>addSteps(current!.id,steps)" @saved="isNow && refreshRanking()" @due="date=>changeDetail('due',date)"/>
+          :add-steps="steps=>addSteps(current!.id,steps)" @saved="isNow && refreshRanking()" @due="date=>changeDetail('due',date)" @decided="handoffPanel?.planDecided()"/>
 
         <section class="detail-block">
           <div class="detail-block-head">
