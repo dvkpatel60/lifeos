@@ -127,7 +127,8 @@ test('disposable MySQL app: API CRUD, browser persistence and real MCP', { skip:
     await browser(`/todo-handoffs.php?id=${planId}`, 'POST', { action: 'give', purpose: 'plan' });
     const inputs = { dimension_id: 'finance', consequence: 3, estimate_minutes: 90, lead_days: 14 };
     const step = { action: 'Collect the slips', minutes: 10, payoff: 'You can start', watch_out: '', done_when: 'All in one folder', route: 'you' };
-    const answers = [{ trivial: false, reason: 'Several parts.', ...inputs }, { disciplines: ['Tax'], expert_checks: ['Credits'], only_user_knows: [], look_up: ['The deadline'], source_standard: 'The tax office', stakes: 'A late fee' }, { summary: 'File on time.', ...inputs, steps: [step, step, step] }];
+    const answers = [{ trivial: false, discipline: 'Tax', reason: 'Several parts.', ...inputs }, { disciplines: ['Tax'], expert_checks: ['Credits'], only_user_knows: [], look_up: ['The deadline'], source_standard: 'The tax office', stakes: 'A late fee' }, { summary: 'File on time.', ...inputs, steps: [step, step, step] }];
+    answers.push(answers[2]);
     const model = createServer((req, res) => { req.resume(); res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify(answers.shift()) } }], usage: { prompt_tokens: 10, completion_tokens: 10 } })); });
     await new Promise(resolve => model.listen(0, '127.0.0.1', resolve));
     const stateDir = await mkdtemp(join(tmpdir(), 'lifeos-planner-'));
@@ -137,6 +138,8 @@ test('disposable MySQL app: API CRUD, browser persistence and real MCP', { skip:
       assert.match(stdout, / planned; /);
       assert.ok(!stdout.includes('File taxes') && !stdout.includes(agentToken), 'The log holds no content and no token');
     } finally { model.close(); await rm(stateDir, { recursive: true, force: true }); }
+    const learned = await (await fetch(base + '/api/v1/todo-agent/playbooks', { headers: { Authorization: `Bearer ${agentToken}` } })).json();
+    assert.deepEqual([learned.data[0].discipline, learned.data[0].version, learned.data[0].expert_checks], ['tax', 1, ['Credits']]);
     const planned = await use('lifeos_get_todo', { id: planId });
     assert.deepEqual([planned.handoff.state, planned.plan.state, planned.plan.steps.length, planned.plan.brief.disciplines], ['done', 'proposed', 3, ['Tax']]);
     assert.match(planned.activity.at(-1).content, /File on time/);

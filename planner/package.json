@@ -11,6 +11,7 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env src/index.js",
     "once": "node --env-file-if-exists=.env src/index.js --once",
+    "eval": "node --env-file-if-exists=.env eval/run.js",
     "test": "node --test test/*.test.js"
   }
 }

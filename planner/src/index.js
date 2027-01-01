@@ -27,10 +27,10 @@ async function main() {
       let result
       try { result = await runOnce({ client, ask, state, config, isStopped }) }
       catch (error) { result = `error ${error.code ?? error.name}` }
-      if (result !== last || result === 'planned') log(`${result}; spent $${state.spent().toFixed(4)}`)
+      if (result !== last || ['planned', 'asked'].includes(result)) log(`${result}; spent $${state.spent().toFixed(4)}`)
       last = result
       if (once) break
-      if (!['planned', 'taken', 'gone'].includes(result)) await wait(['idle', 'off'].includes(result) ? POLL : SLOW_POLL, undefined, { signal: stop.signal }).catch(() => {})
+      if (!['planned', 'asked', 'taken', 'gone'].includes(result)) await wait(['idle', 'off'].includes(result) ? POLL : SLOW_POLL, undefined, { signal: stop.signal }).catch(() => {})
     }
   } finally { state.close() }
 }

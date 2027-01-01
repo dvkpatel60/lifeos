@@ -1,13 +1,16 @@
-import { planTodo } from './plan.js'
+import { planTodo, QuestionError } from './plan.js'
 import { BudgetError, StoppedError } from './state.js'
 import { ModelError, worstCost } from './model.js'
 
 const LEASE_MINUTES = 15
-/** Three questions to the model, each with one correction, and room for long notes. */
-const JOB_REQUESTS = 6
+/** Four requests to the model, each with one correction, and room for long notes. */
+const JOB_REQUESTS = 8
 const JOB_BYTES = 24000
 /** LifeOS no longer wants anything from this claim: the user took the todo back, finished or deleted it. */
 const GONE = ['claim_lost', 'todo_closed', 'not_found', 'plan_accepted']
+
+/** A plan is still useful when there is no room for another playbook. */
+const ignoreFull = error => { if (error.code !== 'too_many_playbooks') throw error }
 
 /** Plans at most one todo. Returns what happened, for the log: never the content of the todo. */
 export async function runOnce({ client, ask, state, config, isStopped, plan = planTodo }) {
@@ -27,7 +30,8 @@ export async function runOnce({ client, ask, state, config, isStopped, plan = pl
   }
   const held = { claim_id: claim.claim_id }
   try {
-    const { proposal, report } = await plan({ ask, models: { plan: config.model, triage: config.triageModel }, detail: claim, today,
+    const playbooks = { all: await client.request('GET', '/todo-agent/playbooks'), save: body => client.request('POST', '/todo-agent/playbooks', { body }).catch(ignoreFull) }
+    const { proposal, report } = await plan({ ask, playbooks, models: { plan: config.model, triage: config.triageModel }, detail: claim, today,
       onProgress: note => write('progress', { ...held, note, lease_minutes: LEASE_MINUTES }) })
     await write('propose', { ...held, plan: proposal })
     await write('finish', { ...held, report })
@@ -35,6 +39,10 @@ export async function runOnce({ client, ask, state, config, isStopped, plan = pl
     return 'planned'
   } catch (error) {
     if (GONE.includes(error.code)) return 'gone'
+    if (error instanceof QuestionError) {
+      await write('ask', { ...held, question: error.question, suggested_answer: error.suggested })
+      return 'asked'
+    }
     // Being switched off or out of budget says nothing about this todo.
     if (!(error instanceof StoppedError || error instanceof BudgetError)) state.failed(next.id)
     const known = error instanceof StoppedError || error instanceof BudgetError || error instanceof ModelError

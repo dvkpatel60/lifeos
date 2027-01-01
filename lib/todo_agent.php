@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/agent_tokens.php';
 require_once __DIR__ . '/todo_handoff.php';
+require_once __DIR__ . '/todo_playbooks.php';
 
 const AGENT_TEXT_LIMIT = 10000;
 
@@ -12,6 +13,7 @@ const AGENT_TEXT_LIMIT = 10000;
  *
  * GET  todo-agent                open to-dos, ranked          POST todo-agent              suggest a to-do
  * GET  todo-agent/{id}           one to-do, its plan and log  POST todo-agent/next/claim   claim the next one waiting
+ * GET  todo-agent/playbooks      what to check, per discipline  POST todo-agent/playbooks   save one of them
  * POST todo-agent/{id}/{action}  claim, or with the claim ID: propose, progress, ask, release, finish
  */
 function todo_agent_api(PDO $db, StateStore $store, string $method, ?string $id, string $action, array $body, ?array $agent): array
@@ -25,6 +27,10 @@ function todo_agent_api(PDO $db, StateStore $store, string $method, ?string $id,
         if ($method === 'GET') return [['agent' => ['name' => $name, 'scopes' => $agent['scopes'] ?? AGENT_SCOPES]] + todo_agent_list($db, $store), 200];
         api_fields($body, ['title', 'why']);
         return [handoff_suggest($db, $store, $name, api_text($body['title'] ?? null, 'title', 300, true), api_text($body['why'] ?? '', 'why', 1000)), 201];
+    }
+    if ($id === 'playbooks' && $action === '') {
+        api_method(['GET', 'POST'], $method);
+        return [$method === 'GET' ? playbooks_list($db) : playbook_save($db, $body), 200];
     }
     if ($action === '') {
         api_method(['GET'], $method);
