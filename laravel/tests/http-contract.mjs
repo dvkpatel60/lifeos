@@ -46,7 +46,7 @@ async function login(session, username, password, redirect = '/') {
     return (await request('/state.php', { session })).data;
 }
 
-for (const path of ['state.php','users.php','credentials.php','habittify/api.php','kanban.php','finance-obligations.php','notepad-history.php','notepad-shares.php','mail.php','weather.php','attachments.php','time-logs.php','todo-plans.php']) {
+for (const path of ['state.php','users.php','credentials.php','habittify/api.php','kanban.php','finance-obligations.php','notepad-history.php','notepad-shares.php','mail.php','weather.php','attachments.php','time-logs.php','todo-plans.php','agent-tokens.php']) {
     await request('/' + path, { want: 401 });
 }
 await request('/api/v1/health', { want: 401 });
@@ -190,6 +190,28 @@ assert.equal(member.role, 'user', 'New accounts are members');
 const own = (await request('/credentials.php', {...auth})).data;
 const memberAuth = {session:'other', csrf: second.csrf};
 await request('/users.php', {...memberAuth, want:403});
+
+// Agent tokens: shown once, tied to the account that made them, and closed to everything but todo-agent.
+await request('/agent-tokens.php', {session:'owner', method:'POST', want:403, body:{name:'No CSRF'}});
+const ownerAgent = (await request('/agent-tokens.php', {...auth, method:'POST', want:201, body:{name:'Planner'}})).data.data;
+const memberAgent = (await request('/agent-tokens.php', {...memberAuth, method:'POST', want:201, body:{name:'Member agent', scopes:['todos:read']}})).data.data;
+const agentBearer = 'Bearer ' + ownerAgent.token;
+assert.doesNotMatch((await request('/agent-tokens.php', auth)).text, new RegExp(ownerAgent.token + '|Member agent'));
+const agentList = (await request('/api/v1/todo-agent', {token:agentBearer})).data.data;
+assert(Array.isArray(agentList.todos));
+assert.deepEqual((await request('/api/v1/todo-agent', {token:'Bearer ' + memberAgent.token})).data.data.todos, []);
+await request('/api/v1/todo-agent', {token:bearer});
+for (const path of ['health','dashboard','goals','todos','tasks','habits','habits/today','finance','finance/expenses','finance/incomes','notepad','notes','notes?include_secret=1','unknown','','todo-agent/..%2Fnotes','todo-agent%2F..%2Ffinance']) {
+    for (const method of ['GET','POST','PATCH','DELETE']) {
+        const blocked = await fetch(new URL('/api/v1/' + path, base), {method, headers:{Authorization:agentBearer, 'Content-Type':'application/json'}, ...(method === 'GET' ? {} : {body:'{}'})});
+        assert([403,404].includes(blocked.status) && (blocked.status === 403 || path.startsWith('todo-agent')), method + ' ' + path + ' → ' + blocked.status);
+    }
+}
+for (const path of ['state.php','todo-plans.php','agent-tokens.php','users.php']) await request('/' + path, {token:agentBearer, want:401});
+await request('/agent-tokens.php?id=' + ownerAgent.id, {...memberAuth, method:'DELETE', want:404});
+await request('/agent-tokens.php?id=' + ownerAgent.id, {...auth, method:'DELETE'});
+await request('/api/v1/todo-agent', {token:agentBearer, want:401});
+await request('/api/v1/health', {token:bearer});
 await request('/users.php', {...memberAuth, method:'POST', want:403,
     body:{action:'update',id:own.user_id,username:owner,password,confirm_password:password,current_password:password}});
 await request('/users.php', {...memberAuth, method:'POST', want:403,

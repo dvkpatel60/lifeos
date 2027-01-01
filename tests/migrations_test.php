@@ -172,7 +172,7 @@ try {
     // Version 8 gains empty planning tables; saved documents and provider keys stay byte for byte.
     $v8 = database();
     life_os_migrate($v8);
-    $planning = ['todo_plans', 'todo_steps', 'todo_sources', 'todo_dependencies', 'dimension_floors'];
+    $planning = ['todo_plans', 'todo_steps', 'todo_sources', 'todo_dependencies', 'dimension_floors', 'agent_tokens'];
     foreach ($planning as $table) $v8->exec("DROP TABLE $table");
     $v8->exec('DELETE FROM schema_migrations WHERE version >= 9');
     $todos = '{"tasks":[{"id":"a","title":"Caf\u00e9","extra":{}}],"lists":[]}';
@@ -181,7 +181,7 @@ try {
     // An interrupted upgrade may have created only some of the tables.
     life_os_schema_todo_plans($v8);
     $v8->exec('DROP TABLE todo_dependencies');
-    check(life_os_migrate($v8) === 1, 'Version 8 upgrades in one step, also after an interruption');
+    check(life_os_migrate($v8) === LIFE_OS_SCHEMA_VERSION - 8, 'Version 8 upgrades, also after an interruption');
     foreach ($planning as $table) check((int) $v8->query("SELECT COUNT(*) FROM $table")->fetchColumn() === 0, "$table starts empty");
     check($v8->query("SELECT state_value FROM app_state WHERE state_key = 'edi_todos_v1'")->fetchColumn() === $todos, 'Todos are unchanged');
     check($v8->query('SELECT secret FROM ai_connections')->fetchColumn() === 'sealed', 'AI providers are unchanged');

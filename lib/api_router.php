@@ -31,17 +31,23 @@ function api_dashboard(StateStore $store, PDO $db, ?DateTimeImmutable $now = nul
 }
 
 /** Returns [payload, status]; authentication is handled once by the entry point. */
-function api_dispatch(PDO $db, string $method, string $path, array $body = [], array $query = [], array $config = []): array
+function api_dispatch(PDO $db, string $method, string $path, array $body = [], array $query = [], array $config = [], ?array $agent = null): array
 {
     $store = new StateStore($db);
     $parts = explode('/', trim($path, '/'));
     $resource = $parts[0];
+    // Deny by default: a new area stays closed to agents until it is allowed here.
+    if ($agent !== null && $resource !== 'todo-agent') throw new ApiException(403, 'agent_forbidden', 'Agent tokens only reach /api/v1/todo-agent.');
     $id = $parts[1] ?? null;
     $action = $parts[2] ?? '';
     if (count($parts) > 3) throw new ApiException(404, 'not_found', 'API route not found.');
     foreach ($query as $key => $value) if (!is_string($value)) throw new ApiException(422, 'validation_error', 'Query values must be strings.');
     if ($resource === 'health' && $id === null) { api_method(['GET'], $method); return [['ok' => true, 'version' => 1], 200]; }
-    return life_os_with_workspace_dates($store, function () use ($store, $db, $method, $resource, $id, $action, $body, $query, $config): array {
+    return life_os_with_workspace_dates($store, function () use ($store, $db, $method, $resource, $id, $action, $body, $query, $config, $agent): array {
+        if ($resource === 'todo-agent') {
+            require_once __DIR__ . '/todo_agent.php';
+            return [todo_agent_api($db, $store, $method, $id, $action, $agent), 200];
+        }
         return api_dispatch_workspace($store, $db, $method, $resource, $id, $action, $body, $query, $config);
     });
 }
