@@ -5,6 +5,12 @@ type Translate = (key:string, params?:Record<string,unknown>) => string
 export type Dimension = {id:string; name:string; color:string}
 const TIMEOUT = 8000
 
+/** Growth owns the names and colours of the parts of life. */
+export async function loadDimensions():Promise<Dimension[]> {
+  // @ts-expect-error The shared Growth module is plain JavaScript.
+  return (await import('../../../public_html/assets/growth-model.js')).dimensions
+}
+
 /** The server's ranking. It stays null until the first answer and after a failure, when the page uses its own order. */
 export function useTodoRanking() {
   const ranked = shallowRef<Ranked[]|null>(null)
@@ -20,10 +26,7 @@ export function useTodoRanking() {
       const response = await fetch('/todo-plans.php',{headers:{Accept:'application/json'},cache:'no-store',signal:mine.signal})
       const tasks = response.ok ? (await response.json())?.data?.tasks : null
       if (!Array.isArray(tasks)) throw new Error('Ranking unavailable')
-      // Growth owns the names and colours; load them only when a task uses one.
-      if (!dimensions.value.length && tasks.some(task=>task.dimensionId))
-        // @ts-expect-error The shared Growth module is plain JavaScript.
-        dimensions.value = (await import('../../../public_html/assets/growth-model.js')).dimensions
+      if (!dimensions.value.length && tasks.some(task=>task.dimensionId)) dimensions.value = await loadDimensions()
       if (request!==mine) return
       ranked.value = tasks; status.value = 'ready'
     } catch {
