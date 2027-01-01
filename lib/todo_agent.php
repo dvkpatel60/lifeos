@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/agent_tokens.php';
 require_once __DIR__ . '/todo_handoff.php';
 
 const AGENT_TEXT_LIMIT = 10000;
@@ -21,7 +22,7 @@ function todo_agent_api(PDO $db, StateStore $store, string $method, ?string $id,
 
     if ($id === null) {
         api_method(['GET', 'POST'], $method);
-        if ($method === 'GET') return [todo_agent_list($db, $store), 200];
+        if ($method === 'GET') return [['agent' => ['name' => $name, 'scopes' => $agent['scopes'] ?? AGENT_SCOPES]] + todo_agent_list($db, $store), 200];
         api_fields($body, ['title', 'why']);
         return [handoff_suggest($db, $store, $name, api_text($body['title'] ?? null, 'title', 300, true), api_text($body['why'] ?? '', 'why', 1000)), 201];
     }

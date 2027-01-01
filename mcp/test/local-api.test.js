@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stableToolNames } from './tool-contract.js';
+import { stableToolNames, todoTools } from './tool-contract.js';
 import { readFile } from 'node:fs/promises';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -74,6 +74,47 @@ test('disposable MySQL app: API CRUD, browser persistence and real MCP', { skip:
     assert.equal(created.isError, undefined);
     await request('DELETE', `goals/${created.structuredContent.data.id}`);
   } finally { await mcp.close(); }
+
+  // A whole handoff: the user in the browser session, the agent as an MCP client with its own token.
+  const browser = async (path, method = 'GET', body, expected = 200) => {
+    const res = await fetch(base + path, { method, headers: { Cookie: cookie, Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': saved.csrf }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    assert.equal(res.status, expected, `${method} ${path}`);
+    return (await res.json()).data;
+  };
+  const todoId = 'handoff-todo', handoff = `/todo-handoffs.php?id=${todoId}`;
+  const state = await (await fetch(base + '/state.php', { headers: { Cookie: cookie } })).json();
+  const saveTodos = async (task, revision) => {
+    const res = await fetch(base + '/state.php', { method: 'PUT', headers: { Cookie: cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': saved.csrf }, body: JSON.stringify({ key: 'edi_todos_v1', value: JSON.stringify({ tasks: [task], lists: [] }), revision }) });
+    assert.equal(res.status, 200);
+  };
+  const todo = { id: todoId, title: 'Compare two suppliers', notes: 'Budget is 100', due: '', done: false, subtasks: [] };
+  await saveTodos(todo, state.revisions.edi_todos_v1 ?? null);
+  const agentToken = (await browser('/agent-tokens.php', 'POST', { name: 'Test agent' }, 201)).token;
+  const agent = new Client({ name: 'agent-test', version: '1.0' });
+  try {
+    await agent.connect(new StdioClientTransport({ command: process.execPath, args: [fileURLToPath(new URL('../src/index.js', import.meta.url))], env: { ...process.env, LIFEOS_BASE_URL: base, LIFEOS_API_TOKEN: agentToken } }));
+    assert.deepEqual((await agent.listTools()).tools.map(t => t.name).sort(), todoTools);
+    const use = async (name, args = {}) => { const result = await agent.callTool({ name, arguments: args }); assert.equal(result.isError, undefined, result.content[0].text); return result.structuredContent.data; };
+    assert.equal(await use('lifeos_claim_todo'), null, 'Nothing is handed off yet');
+    await browser(handoff, 'POST', { action: 'give', purpose: 'work' });
+    const first = await use('lifeos_claim_todo');
+    assert.equal(first.todo.notes, 'Budget is 100');
+    await use('lifeos_propose_plan', { id: todoId, claim_id: first.claim_id, plan: { estimate_minutes: 30, steps: [{ action: 'Call both' }], sources: [{ url: 'https://example.org/prices', title: 'Prices' }] } });
+    await use('lifeos_ask_question', { id: todoId, claim_id: first.claim_id, question: 'Is delivery included?', suggested_answer: 'Yes' });
+    assert.equal((await browser('/todo-handoffs.php'))[0].question, 'Is delivery included?');
+    await browser(handoff, 'POST', { action: 'answer', answer: 'No, separate' });
+    const second = await use('lifeos_claim_todo', { id: todoId });
+    assert.equal(second.activity.at(-1).content, 'No, separate');
+    assert.equal(second.plan.steps[0].action, 'Call both');
+    assert.equal((await agent.callTool({ name: 'lifeos_finish_todo', arguments: { id: todoId, claim_id: first.claim_id, report: 'Old claim' } })).isError, true);
+    await use('lifeos_finish_todo', { id: todoId, claim_id: second.claim_id, report: 'The second one is cheaper.' });
+    const waiting = await browser('/todo-handoffs.php');
+    assert.deepEqual([waiting.length, waiting[0].state, waiting[0].title], [1, 'done', 'Compare two suppliers']);
+    const after = await (await fetch(base + '/state.php', { headers: { Cookie: cookie } })).json();
+    assert.equal(JSON.parse(after.data.edi_todos_v1).tasks[0].done, false, 'Only the user completes a todo');
+    await saveTodos({ ...todo, done: true }, after.revisions.edi_todos_v1);
+    assert.deepEqual(await browser('/todo-handoffs.php'), []);
+  } finally { await agent.close(); }
   await request('DELETE', `notes/${note.id}`);
   await request('DELETE', `tasks/${card.id}`);
   await request('DELETE', `goals/${goal.id}`);

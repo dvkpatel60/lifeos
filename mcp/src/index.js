@@ -6,6 +6,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod';
 import { createClient } from './client.js';
 import { toolDefinitions, executeTool } from './tools.js';
+import { agentScopes } from './todo-tools.js';
 
 const packageJson = JSON.parse(
   readFileSync(new URL('../package.json', import.meta.url), 'utf8')
@@ -31,7 +32,7 @@ Options:
 
 Environment Variables:
   LIFEOS_BASE_URL        Base URL of the LifeOS web app (e.g. https://lifeos.example.com or http://localhost:8080)
-  LIFEOS_API_TOKEN       API authentication token (minimum 32 characters)
+  LIFEOS_API_TOKEN       Full-access token from .env, or an agent token from Settings (todo tools only)
   LIFEOS_MCP_TIMEOUT_MS  Request timeout in milliseconds (optional, 100-120000, default: 10000)
 `);
   process.exit(0);
@@ -39,7 +40,8 @@ Environment Variables:
 
 try {
   const server = new McpServer({ name: 'lifeos', version });
-  for (const definition of toolDefinitions(createClient())) {
+  const client = createClient();
+  for (const definition of toolDefinitions(client, await agentScopes(client))) {
     // Advertise object properties; executeTool also checks cross-field refinements.
     const jsonSchema = z.object({ data: z.unknown() });
     const inputSchema = definition.schema;

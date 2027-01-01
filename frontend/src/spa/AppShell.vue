@@ -10,6 +10,7 @@ import WorkspaceDue from './WorkspaceDue.vue'
 import DashboardMetrics from './dashboard/DashboardMetrics.vue'
 import DashboardWeather from './DashboardWeather.vue'
 import DashboardMail from './DashboardMail.vue'
+import DashboardWaiting from './DashboardWaiting.vue'
 import { focusColors } from './focus-colors'
 import { featureAi, loadAi } from './workspace-ai'
 import AssistantChat from '../AssistantChat.vue'
@@ -56,7 +57,7 @@ onBeforeUnmount(()=>{sceneLife.abort();window.clearInterval(sceneTimer)})
     <template #workspace-nav><WorkspaceNav :page="route.name as RouteName" :timer="timer"><span id="vue-due-nav" style="display:contents"/><span id="vue-log-nav" style="display:contents"/></WorkspaceNav></template>
     <template #dashboard-greeting><DashboardGreeting /></template>
     <template #dashboard-weather><DashboardWeather :active="route.name==='dashboard'" /></template>
-    <template #overview-planner><div id="vue-due-banner" style="display:contents"/><OverviewPlanner :active="route.name==='dashboard'" /></template>
+    <template #overview-planner><div id="vue-due-banner" style="display:contents"/><DashboardWaiting :active="route.name==='dashboard'" /><OverviewPlanner :active="route.name==='dashboard'" /></template>
     <template #dashboard-metrics>
       <DashboardMetrics :active="route.name==='dashboard'"><template #time-log><div id="vue-log-overview" style="display:contents"/></template></DashboardMetrics>
     </template>

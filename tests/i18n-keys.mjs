@@ -16,6 +16,7 @@ const ATTRIBUTE = /\b(?:placeholder|title|aria-label|alt)="([^"<>]*?)"/g;
 // Strings passed to t() as variables rather than literals.
 export const EXTRA_KEYS = [
   'Save conflict. Your edits are still here.', 'Save failed. Select to retry.',
+  'Progress', 'Question', 'Your answer', 'Report', 'Stopped', 'Agents', 'Token copied.', 'Setup copied.',
   'Yearly', 'weeks', 'months', 'years', 'Recorded', 'Undid', 'Restored', 'Deleted',
   // App names used for the page title and mobile header.
   'Overview', 'Growth', 'Focus', 'Finance', 'Habittify', 'Kanban', 'Calendar', 'Goals', 'Notes', 'Notepad', 'Settings',
