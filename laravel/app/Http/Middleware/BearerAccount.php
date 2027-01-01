@@ -13,6 +13,7 @@ use PDOException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
+/** The configured token has full access to one account; an agent token is limited and brings its own account. */
 final class BearerAccount
 {
     public function __construct(private Database $database, private AccountScope $scope) {}
@@ -20,10 +21,18 @@ final class BearerAccount
     public function handle(Request $request, Closure $next): Response
     {
         require_once dirname(__DIR__, 4).'/lib/api_token.php';
+        require_once dirname(__DIR__, 4).'/lib/agent_tokens.php';
 
         try {
             $config = $this->database->config();
-            if (! api_token_valid((string) $request->header('Authorization'), api_configured_token($config))) {
+            $authorization = (string) $request->header('Authorization');
+            if (str_starts_with(strtolower($authorization), 'bearer '.AGENT_TOKEN_PREFIX)
+                && ($agent = agent_token_authenticate($this->database->connection(), $authorization)) !== null) {
+                $request->attributes->set('agent', $agent);
+
+                return $this->scope->run($agent['user_id'], fn () => $next($request));
+            }
+            if (! api_token_valid($authorization, api_configured_token($config))) {
                 return ApiResponses::error(401, 'unauthorized', 'A valid API bearer token is required.')
                     ->header('WWW-Authenticate', 'Bearer realm="LifeOS"');
             }

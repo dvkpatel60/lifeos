@@ -32,6 +32,7 @@ final class ApiController
                 api_decode_body($body === false ? '' : $body),
                 $request->query(),
                 $this->database->config(),
+                $request->attributes->get('agent'),
             );
 
             return ApiResponses::success($data, $status);
