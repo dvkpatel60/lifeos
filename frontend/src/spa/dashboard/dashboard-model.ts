@@ -39,7 +39,7 @@ export function computeDashboard({day,now,focus,goals,kanban,finance,habit,progr
   if(liveMin>0)focusByDay.set(day,(focusByDay.get(day)??0)+liveMin)
   const todayMin=focusByDay.get(day)??0
   const avg=(fn:(d:string)=>number,offset:number,n:number)=>Array.from({length:n},(_,i)=>fn(addDays(day,-offset-i))).reduce((a,b)=>a+b,0)/n
-  const avg7=avg(d=>focusByDay.get(d)??0,1,7), avgPrev=avg(d=>focusByDay.get(d)??0,8,7)
+  const avg7=avg(d=>focusByDay.get(d)??0,1,7)
   const focusPct=clamp(todayMin/90*100),todaySessions=history.filter(item=>item?.day===day).length
   const active=array(goals?.goals).filter(g=>g&&g.status!=='archived').map(g=>({goal:g,...progress(g)})).filter(g=>g.pct!==100)
   const known=active.filter(g=>typeof g.pct==='number')
@@ -57,11 +57,7 @@ export function computeDashboard({day,now,focus,goals,kanban,finance,habit,progr
   const totalHabits=habitIds.size
   const completed=(d:string)=>new Set(array(habit?.logs?.[d]).map(String).filter(id=>habitIds.has(id))).size
   const completion=(d:string)=>totalHabits?completed(d)/totalHabits*100:0
-  const todayDone=completed(day),todayPct=completion(day),habitAvg=avg(completion,1,7),habitPrev=avg(completion,8,7)
-  const parts=[focusPct,habitAvg,goalAvg,doneShare]
-  const scoreOf=(parts:number[])=>{const active=parts.filter(v=>v>0);return active.length?Math.round(active.reduce((a,b)=>a+b,0)/active.length):0}
-  const score=scoreOf(parts),prevScore=scoreOf([clamp(avgPrev/90*100),habitPrev,0,doneShare])
-  const grade=score>=90?'Exceptional':score>=75?'Strong':score>=60?'Steady':score>=40?'Building':score>=20?'Starting':'Warming up'
+  const todayDone=completed(day),todayPct=completion(day),habitAvg=avg(completion,1,7)
   const focusChart=dates(day,14).map(key=>({key,value:focusByDay.get(key)??0}))
   const habitChart=dates(day,14).map(key=>({key,value:completion(key)}))
   const heat=dates(day,112).map(key=>{const pct=completion(key);return {key,pct,level:pct>=99?4:pct>=66?3:pct>=33?2:pct>0?1:0}})
@@ -82,7 +78,7 @@ export function computeDashboard({day,now,focus,goals,kanban,finance,habit,progr
     activeGoals:active.length,goalRows,goalAvg,dueSoon,boards:boards.length,flow,flowTotal:columns.length,doneCards,inFlight,doneShare,
     habitOk:!!habit,todayPct,todayDone,totalHabits,habitDelta:delta(todayPct,habitAvg),
     habitChart,habit14Avg:habitChart.reduce((sum,d)=>sum+d.value,0)/14,heat,heatMade:heat.filter(x=>x.level>0).length,
-    parts,score,prevScore,grade,insights,
+    insights,
     money:{available:!!(income||expenses.length),income,spent,balance:income-spent,top},
   }
 }

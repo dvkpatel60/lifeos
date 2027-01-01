@@ -2,7 +2,7 @@ export const PRIORITIES = { high: 3, medium: 2, low: 1, none: 0 } as const
 export type Priority = keyof typeof PRIORITIES
 export const LIST_COLORS = ['#39e6ad', '#7dbafa', '#f3c969', '#ff9ec4', '#b79cff', '#ff8060']
 export const VIEWS = [
-  {id:'now', name:'Now', hint:'What to do next, most urgent first.'},
+  {id:'now', name:'Do next', hint:'Most urgent first.'},
   {id:'inbox', name:'Inbox', hint:'Tasks that are not in a list yet.'},
   {id:'today', name:'Today', hint:'Due today, plus anything overdue.'},
   {id:'upcoming', name:'Upcoming', hint:'Everything with a due date, soonest first.'},

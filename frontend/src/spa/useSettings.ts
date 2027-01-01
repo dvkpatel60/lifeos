@@ -19,7 +19,7 @@ export function useSettings(root: Ref<HTMLElement | undefined>, dialog: Ref<HTML
   const { t } = i18n
   const life = new AbortController()
   const view = ref('preferences')
-  const sections = [['preferences', 'Preferences'], ['workspace-ai', 'AI providers'], ['ai-features', 'AI features'], ['agents', 'Agents'], ['email', 'Email'], ['account', 'My account'], ['people', 'Accounts'], ['about', 'About LifeOS']]
+  const sections = [['preferences', 'Preferences'], ['workspace-ai', 'AI'], ['agents', 'Agents'], ['email', 'Email'], ['account', 'My account'], ['people', 'Accounts'], ['about', 'About LifeOS']]
   const theme = ref(document.documentElement.dataset.theme || 'dark')
   const preferences = reactive({ ready: false, language: i18n.lang(), currency: '', timezone: '', timezoneDefault: '', timezoneInUse: '', location: '' })
   const waiting = reactive({ language: false, currency: false, timezone: false, theme: false, location: false })
@@ -44,7 +44,6 @@ export function useSettings(root: Ref<HTMLElement | undefined>, dialog: Ref<HTML
     (mailbox.value && (mail.host !== mailbox.value.imap.host || mail.username !== mailbox.value.imap.user))))
   let due: Due | undefined
   let csrf = ''
-  let frame = 0
 
   function status(key: string, text: string, kind: Kind = '') { messages[key] = { text: t(text), kind } }
   const errorMessage = (error: unknown) => error instanceof Error ? error.message : String(error)
@@ -164,20 +163,7 @@ export function useSettings(root: Ref<HTMLElement | undefined>, dialog: Ref<HTML
     finally { waiting.theme = false }
   }
 
-  function travel(id: string) {
-    view.value = id
-    root.value?.querySelector('#' + CSS.escape(id))?.scrollIntoView()
-  }
-  function spy() {
-    if (!active()) return
-    if (frame) cancelAnimationFrame(frame)
-    frame = requestAnimationFrame(() => {
-      const cards = Array.from(root.value?.querySelectorAll<HTMLElement>('.settings-card:not([hidden])') ?? [])
-      const atBottom = innerHeight + scrollY >= document.documentElement.scrollHeight - 4
-      const current = atBottom ? cards.at(-1) : cards.filter(card => card.getBoundingClientRect().top <= innerHeight * .3).at(-1) || cards[0]
-      if (current) view.value = current.id
-    })
-  }
+  function travel(id: string) { view.value = id }
 
   async function loadUsers() {
     people.loading = true
@@ -204,7 +190,6 @@ export function useSettings(root: Ref<HTMLElement | undefined>, dialog: Ref<HTML
       account.available = true
       void loadMail()
       if (admin.value) await loadUsers()
-      spy()
     } catch (error) { account.failed = true; status('account', errorMessage(error), 'error') }
   }
 
@@ -326,7 +311,6 @@ export function useSettings(root: Ref<HTMLElement | undefined>, dialog: Ref<HTML
   onMounted(async () => {
     if (root.value) i18n.apply?.(root.value)
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
-    for (const event of ['scroll', 'resize']) window.addEventListener(event, spy, { passive: true, signal: life.signal })
     window.addEventListener('lifeos-due-preference', syncNotify, { signal: life.signal })
     window.addEventListener('app-storage-change', () => { if (preferences.ready) { syncDates(); syncNotify() } }, { signal: life.signal })
     try {
@@ -344,10 +328,10 @@ export function useSettings(root: Ref<HTMLElement | undefined>, dialog: Ref<HTML
     void import(/* @vite-ignore */ alerts.href).then((module: Due) => { due = module; syncNotify() }).catch(() => { notify.supported = false })
   })
   watch(active, value => {
-    if (value) { spy(); syncNotify() }
+    if (value) syncNotify()
     else { dialog.value?.close(); erasePasswords() }
   })
-  onBeforeUnmount(() => { life.abort(); themeObserver.disconnect(); cancelAnimationFrame(frame); erasePasswords() })
+  onBeforeUnmount(() => { life.abort(); themeObserver.disconnect(); erasePasswords() })
 
   return { hasDraft, t, number: i18n.number, view, sections, travel, theme, preferences, waiting, timezones, currencies, languages: i18n.languages, messages, account, credentials, admin, userId, users, people, user, mailbox, mail, notify, initials, roleName, joined, savePreference, useMyLocation, clearLocation, setTheme, loadUsers, openUser, closeUser, cancelUser, resetUser, saveUser, saveCredentials, signOut, saveMail, disconnectMail, toggleNotify }
 }

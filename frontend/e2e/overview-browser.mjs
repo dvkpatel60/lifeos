@@ -101,7 +101,7 @@ const server = createServer(async (req,res) => {
       return json(res,{data:{plans:[],occurrences,history:[],upcoming:[],totals,creditTotals:{...totals},today:dayAt(0),start,end}})
     }
     if (url.pathname === '/todo-handoffs.php') return json(res,{data:[]})
-    if (url.pathname === '/todo-plans.php') return json(res,{data:{today:dayAt(0),tasks:[],minimums:{}}})
+    if (url.pathname === '/todo-plans.php') return json(res,{data:{today:dayAt(0),tasks:['task-overdue','task-inbox','task-spec'].map(id=>({id,band:'open',reason:{code:'none',values:{}},blockedBy:[],dimensionId:null})),minimums:{}}})
     if (url.pathname === '/habittify/api.php') return json(res,{habits:[],logs:{},categories:[]})
     if (url.pathname === '/mail.php') return json(res,{connected:false,providers:[],imap:{host:'',user:'',hasPassword:false},ai:{provider:'',model:'',baseUrl:'',hasKey:false}})
     const segments = decodeURIComponent(url.pathname).split('/').filter(Boolean)
@@ -123,7 +123,7 @@ const screenshots = async (page,name) => {
 }
 const waits = {timeout:10000}
 const planner = page => page.locator('#overview-planner')
-const inbox = page => page.locator('#overview-inbox-list')
+const inbox = page => page.locator('#overview-next-list')
 const column = (page,index) => page.locator(`#overview-days .plan-day[data-day="${dayAt(index)}"]`)
 const refText = page => page.locator('main#dashboard')
 const fixturePage = async opts => {
@@ -158,7 +158,7 @@ try {
   assert.equal(await planner(page).getByText('Already done',{exact:true}).count(),0)
   assert.equal(await planner(page).getByText('Plan December roadmap',{exact:true}).count(),0)
   await inbox(page).getByText('Reply to Mina',{exact:true}).waitFor()
-  await page.locator('#overview-overdue-list').getByText('Send invoice',{exact:true}).waitFor()
+  await inbox(page).getByText('Send invoice',{exact:true}).waitFor()
   assert.equal(await inbox(page).getByText('Check WooCommerce receipts',{exact:true}).count(),0)
   await column(page,1).getByText(/Hosting renewal/).waitFor()
   assert.ok(financeRanges.some(([start,end])=>start===dayAt(0) && end===dayAt(2)))
@@ -194,7 +194,7 @@ try {
   await page.locator('html[data-theme="light"]').waitFor()
   assert.equal(await schedulePanel.evaluate(panelColor),'rgb(255, 254, 250)')
   assert.equal(await page.locator('.os-nav').evaluate(panelColor),sidebarFill)
-  const metricContrast = await page.locator('.dash-metric .metric-label').first().evaluate(label => {
+  const metricContrast = await page.locator('.dash-row.tri .card-kicker').first().evaluate(label => {
     const probe = document.createElement('span')
     probe.style.color = 'var(--surface)'
     label.append(probe)
@@ -206,15 +206,15 @@ try {
     probe.remove()
     return (lighter+0.05)/(darker+0.05)
   })
-  assert.ok(metricContrast >= 4.5, 'Light dashboard metric labels retain at least 4.5:1 contrast')
+  assert.ok(metricContrast >= 4.5, 'Light dashboard card labels retain at least 4.5:1 contrast')
   await screenshots(page,'overview-light-desktop-en')
   await theme.click()
   await page.locator('html[data-theme="dark"]').waitFor()
-  report('Calendar and Inbox follow the active theme, sidebar remains unchanged, and the workspace-time indicator appears on Today')
+  report('Calendar and Do next follow the active theme, sidebar remains unchanged, and the workspace-time indicator appears on Today')
   assert.ok(sidebarBox && dayBox && inboxBox && sidebarBox.x < dayBox.x && dayBox.x < inboxBox.x,
     `desktop sidebar, planner, inbox geometry: ${JSON.stringify({sidebarBox,dayBox,inboxBox})}`)
   assert.ok(await widthOverflow(page) <= 1)
-  report('Overview is a three-day planning canvas with date-filtered Todo, Kanban, Goals, and a real inbox')
+  report('Overview is a three-day planning canvas with date-filtered Todo, Kanban, Goals, and Do next')
 
   const search = page.locator('#overview-search')
   await page.keyboard.press('/')
@@ -254,7 +254,7 @@ try {
   await goal.locator('#detailModal[open]').waitFor()
   assert.equal(await goal.locator('#detailTitle').textContent(),'Ship the Laravel dashboard')
   await page.keyboard.press('Escape')
-  report('Planning cards and Inbox navigate to the exact original Todo, Kanban card, and Goal')
+  report('Planning cards and Do next navigate to the exact original Todo, Kanban card, and Goal')
   assert.deepEqual(errors,[],'desktop uncaught browser errors')
   await page.close()
 

@@ -89,8 +89,7 @@ onMounted(()=>request('load'))
   <section class="settings-card" id="workspace-ai" aria-labelledby="workspaceAiTitle">
     <header class="section-heading">
       <span class="section-number"><FinanceIcon glyph="spark" :size="20"/></span>
-      <div><h2 id="workspaceAiTitle">{{ t('AI providers') }}</h2>
-      <p>{{ t('Connect one or more AI providers and choose the default one. Each AI feature can use a different one.') }}</p></div>
+      <div><h2 id="workspaceAiTitle">{{ t('AI providers') }}</h2></div>
     </header>
     <p class="hint">{{ t('Keys are stored encrypted on this server and are never shown again. A monthly limit covers every feature that uses the provider, but only what LifeOS spends.') }}</p>
     <fieldset :disabled="busy||!csrf">

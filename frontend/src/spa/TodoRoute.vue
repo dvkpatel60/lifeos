@@ -520,7 +520,7 @@ onBeforeUnmount(()=>{disposed=true;openRecord.value=null;lifetime.abort();clearT
         <p v-if="isNow&&rankStatus==='failed'" class="rank-note" role="status">{{t('Ranking is unavailable. Showing the simple order.')}} <button type="button" class="ghost-btn" @click="refreshRanking">{{t('Retry')}}</button></p>
         <p v-if="isNow&&idea" class="rank-note freed-note" role="status"><span>{{t('You freed some time. {name} is below its weekly minimum:',{name:idea.name})}} <button type="button" class="freed-link" dir="auto" @click="openIdea">{{idea.title}}</button></span><button type="button" class="ghost-btn" @click="freed=false">{{t('Dismiss')}}</button></p>
         <p v-if="isNow&&rankStatus==='loading'" class="rank-note" role="status">{{t('Ranking your tasks…')}}</p>
-        <ol v-else-if="isNow" class="task-list" id="nowList" :aria-label="t('Do now')">
+        <ol v-else-if="isNow" class="task-list" id="nowList" :aria-label="t('Do next')">
           <TodoTaskRow v-for="task in now.focus" :key="task.id" :task="task" :now="nowInfo.get(task.id)" :selected="selected===task.id" :list="byList(task.listId)" :today="today" :due-label="dueLabel" :t="t" :num="num" @open="force=>selectTask(force||selected!==task.id?task.id:null)" @done="done=>setDone(task,done)"/>
         </ol>
         <ol v-else class="task-list" id="taskList" :aria-label="t('Tasks')">
@@ -591,11 +591,6 @@ onBeforeUnmount(()=>{disposed=true;openRecord.value=null;lifetime.abort();clearT
           </label>
         </div>
 
-        <TodoHandoff :key="'agent-'+current.id" ref="handoffPanel" :task="current" :stored="saveState==='saved'" :locale="browser.lifeOsI18n.locale()" :t="t" :num="num" :date-label="dueLabel"
-          @complete="setDone(current,true)" @copied="notify(t('Brief copied'))"/>
-        <TodoPlan :key="current.id" :task-id="current.id" :stored="saveState==='saved'" :due="current.due" :subtasks="current.subtasks" :t="t" :num="num" :date-label="dueLabel"
-          :add-steps="steps=>addSteps(current!.id,steps)" @saved="isNow && refreshRanking()" @due="date=>changeDetail('due',date)" @decided="handoffPanel?.planDecided()"/>
-
         <section class="detail-block">
           <div class="detail-block-head">
             <h3>{{t('Subtasks')}}</h3>
@@ -620,6 +615,11 @@ onBeforeUnmount(()=>{disposed=true;openRecord.value=null;lifetime.abort();clearT
           <div class="detail-block-head"><h3><label for="detailNotes">{{t('Description')}}</label></h3></div>
           <textarea id="detailNotes" :value="current.notes" @input="changeDetail('notes',value($event))" @blur="dirty && edit()" class="detail-notes" maxlength="20000" dir="auto" :placeholder="t('Add details, links or context…')"></textarea>
         </section>
+
+        <TodoHandoff :key="'agent-'+current.id" ref="handoffPanel" :task="current" :stored="saveState==='saved'" :locale="browser.lifeOsI18n.locale()" :t="t" :num="num" :date-label="dueLabel"
+          @complete="setDone(current,true)" @copied="notify(t('Brief copied'))"/>
+        <TodoPlan :key="current.id" :task-id="current.id" :stored="saveState==='saved'" :due="current.due" :subtasks="current.subtasks" :t="t" :num="num" :date-label="dueLabel"
+          :add-steps="steps=>addSteps(current!.id,steps)" @saved="isNow && refreshRanking()" @due="date=>changeDetail('due',date)" @decided="handoffPanel?.planDecided()"/>
 
         <footer class="detail-foot">
           <span id="detailMeta">{{detailMeta}}</span>

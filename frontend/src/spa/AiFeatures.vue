@@ -66,8 +66,7 @@ onMounted(()=>loadAi())
   <section class="settings-card" id="ai-features" aria-labelledby="aiFeaturesTitle">
     <header class="section-heading">
       <span class="section-number"><FinanceIcon glyph="spark" :size="20"/></span>
-      <div><h2 id="aiFeaturesTitle">{{t('AI features')}}</h2>
-      <p>{{t('Choose what may use AI, with which model, and how much it may spend each month.')}}</p></div>
+      <div><h2 id="aiFeaturesTitle">{{t('AI features')}}</h2></div>
     </header>
     <p v-if="aiConfig&&!connected" class="hint">{{t('Connect an AI provider first.')}}</p>
     <ul v-else class="features">

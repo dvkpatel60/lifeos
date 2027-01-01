@@ -46,7 +46,7 @@ try {
   await login.locator('#password').fill('fixture-password-only')
   await login.getByRole('button',{name:'Sign in',exact:true}).click()
   await page.waitForURL(url => url.pathname === '/' && url.searchParams.get('test') === 'vue-login')
-  await page.locator('html[data-lifeos-renderer="vue"] #dashboard .dash-score').waitFor()
+  await page.locator('html[data-lifeos-renderer="vue"] #dashboard #overview-planner').waitFor()
   // A fresh session must not expose an unconfigured AI launcher. Provision the
   // provider through the real CSRF-protected save endpoint (which does not call
   // the provider), then reload so the workspace reads the session configuration.

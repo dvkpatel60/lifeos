@@ -75,7 +75,7 @@ describe('Plan panel',()=>{
     await open()
     expect(wrapper.get('.plan-state').text()).toBe('Proposal')
     expect(wrapper.get('.plan-next').text()).toContain('Ready to file')
-    expect(wrapper.get('.plan-later summary').text()).toBe('1 later step')
+    expect(wrapper.get('.plan:not(.handoff) .plan-later summary').text()).toBe('1 later step')
     await press('Accept plan')
     expect(data().tasks[0].subtasks).toEqual([{id:'s1',title:'Step s1',done:false},{id:'s2',title:'Step s2',done:false}])
     expect(patches.map(item=>item.body)).toEqual([{state:'accepted'}])

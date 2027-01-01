@@ -97,14 +97,14 @@ def now_view(app):
     app.fresh("todo")
     app.click("#viewList button", "All tasks")
     simple = titles(app, "#taskList")
-    app.click("#viewList button", "Now")
+    app.click("#viewList button", "Do next")
     focus = titles(app, "#nowList")
     app.shot("now")
-    holds(len(focus) <= 5, f"Now shows {len(focus)} tasks")
+    holds(len(focus) <= 5, f"Do next shows {len(focus)} tasks")
     for title in MATTER:
-        holds(title in focus, f"“{title}” is not in Now: {focus}")
+        holds(title in focus, f"“{title}” is not in Do next: {focus}")
     ranked = app.call("/todo-plans.php")["data"]["tasks"]
-    holds(all(row["reason"]["text"] in app.find("#nowList").text for row in ranked[:len(focus)]), "A task in Now has no reason")
+    holds(all(row["reason"]["text"] in app.find("#nowList").text for row in ranked[:len(focus)]), "A task in Do next has no reason")
     expect([f"{row['id']}: {row['reason']['text']}" for row in ranked if row["id"] in ("film", "table", "gift", "car") and "need" in row["reason"]["values"]], [],
            "to-dos without an estimate that claim to need days")
     rank = {row["id"]: row["rank"] for row in ranked}
@@ -158,6 +158,7 @@ def hand_off(app):
     agent = Agent(app)
     app.fresh("todo")
     app.click(".task", "Compare two electricity suppliers")
+    app.click(".handoff summary", "Get help with this")
     app.click(".handoff button", "Hand off")
     app.find(".handoff-status")
     claim = {"claim_id": agent.post("next/claim", {})["claim_id"]}
@@ -223,6 +224,7 @@ def chat(app):
         app.click("#restSection .task", "Renew passport")
         for step in steps:
             app.type("#subtaskTitle", step, enter=True)
+        app.click(".handoff summary", "Get help with this")
         app.click(".handoff button", "Ask for a plan")
         app.find(".handoff-status")
 
@@ -255,6 +257,7 @@ def ai_controls(app):
 
     def cap():
         app.fresh("settings")
+        app.click(".settings-nav a", "AI")
         app.type(f"#aiProviderLimit-{connection}", "0.01", enter=True)
         app.find("[data-feature=chat] .paused", "too little is left")
 
@@ -272,6 +275,7 @@ def ai_controls(app):
 
     def switch_off():
         app.fresh("settings")
+        app.click(".settings-nav a", "AI")
         app.click("[data-feature=chat] .switch")
         app.gone("[data-feature=chat] .feature-body")
 
@@ -288,11 +292,16 @@ def planner(app):
     app.call("/finance-analysis.php", "POST", {"action": "save", "provider": "openai_compatible", "key": "", "model": "played", "baseUrl": "http://localhost:11434/v1"})
     seed_todos(app, [task("tax", "File the tax return", day(app, 2))])
 
+    token = []
+
     def connect():
         app.fresh("settings")
+        app.click(".settings-nav a", "Agents")
         app.type("#agentName", "Planner")
         app.choose("#agentAccess", "Plan with your AI (for the planner)")
         app.click("#agents form button[type=submit]")
+        token.append(app.find("#agentToken").get_attribute("value"))
+        app.click(".settings-nav a", "AI")
         app.click("[data-feature=planner] .switch")
         set_amount(app, "#aiLimit-planner", "2")
         set_amount(app, "#aiPriceInput-planner", "1")
@@ -301,11 +310,12 @@ def planner(app):
     def ask_for_plan():
         app.fresh("todo")
         app.click(".task", "File the tax return")
+        app.click(".handoff summary", "Get help with this")
         app.click(".handoff button", "Ask for a plan")
         app.find(".handoff-status")
 
     setup = app.measure(connect)
-    token = app.find("#agentToken").get_attribute("value")
+    token = token[0]
     app.shot("planner-settings")
     holds("idle" in run_planner(app, token), "The planner should have nothing to do yet")
     helped = app.measure(ask_for_plan)
@@ -323,6 +333,7 @@ def planner(app):
     app.call("/finance-analysis.php", "POST", {"action": "feature", "feature": "planner", "limit": 0.01})
     holds("limit" in run_planner(app, token), "The monthly limit did not stop the planner")
     app.fresh("settings")
+    app.click(".settings-nav a", "AI")
     app.find("[data-feature=planner] .paused", "too little is left")
     app.click("[data-feature=planner] .switch")
     app.gone("[data-feature=planner] .feature-body")
@@ -580,7 +591,7 @@ def undo(app):
 
 
 SCENARIOS = {
-    "Now": now_view, "Plan": plan_panel, "Agents": hand_off, "Chat": chat, "Planner": planner, "AI features": ai_controls, "Alerts": alerts, "Calendar": calendar, "Overview": overview,
+    "Do next": now_view, "Plan": plan_panel, "Agents": hand_off, "Chat": chat, "Planner": planner, "AI features": ai_controls, "Alerts": alerts, "Calendar": calendar, "Overview": overview,
     "Finance": finance, "Goals and habits": goals_and_habits, "Kanban": kanban, "Notepad": notepad, "Growth review": growth,
     "Time log": time_log, "Undo": undo,
 }

@@ -42,6 +42,8 @@ async function load() {
     if (!first && loaded.handoff?.state!==last) announceHandoffs()
   } catch { if (!detail.value) loadFailed.value = true }
 }
+// A question or a result waits for an answer, so bring it into view when the todo opens.
+watch(()=>!!detail.value,async loaded=>{ if (loaded && (state.value==='needs_input' || state.value==='done' && !planning.value)) { await nextTick(); section.value?.scrollIntoView?.({block:'nearest'}) } })
 async function keepFocus() { await nextTick(); if (document.activeElement===document.body) section.value?.focus() }
 async function change(action:Parameters<typeof changeHandoff>[1]):Promise<boolean> {
   if (busy.value) return false
@@ -92,20 +94,21 @@ onBeforeUnmount(()=>{ window.removeEventListener('focus',refresh); window.remove
   <section ref="section" class="detail-block plan handoff" tabindex="-1" aria-labelledby="handoffHeading">
     <div class="detail-block-head">
       <h3 id="handoffHeading">{{t('Agent')}}</h3>
-      <button v-if="!task.done" type="button" class="ghost-btn" @click="copyBrief">{{t('Copy brief')}}</button>
+      <button v-if="!task.done&&handoff" type="button" class="ghost-btn" @click="copyBrief">{{t('Copy brief')}}</button>
     </div>
     <p v-if="copyFailed" class="plan-note error" role="alert">{{t('Your browser did not allow copying.')}}</p>
 
     <p v-if="loadFailed" class="plan-note" role="status">{{t('Unable to load the handoff.')}} <button type="button" class="ghost-btn" @click="load">{{t('Retry')}}</button></p>
     <p v-else-if="!detail" class="plan-note" role="status">{{t('Loading…')}}</p>
     <template v-else-if="!task.done">
-      <template v-if="!handoff">
+      <details v-if="!handoff" class="plan-later"><summary>{{t('Get help with this')}}</summary>
         <div class="plan-actions">
           <button type="button" class="ghost-btn" :disabled="busy" @click="give('work')">{{t('Hand off')}}</button>
           <button type="button" class="ghost-btn" :disabled="busy" @click="give('plan')">{{t('Ask for a plan')}}</button>
+          <button type="button" class="ghost-btn" @click="copyBrief">{{t('Copy brief')}}</button>
         </div>
         <p class="plan-note">{{t('An agent sees this task, its notes and its plan. Only you can complete it.')}}</p>
-      </template>
+      </details>
 
       <div v-else-if="state==='needs_input'" class="plan-next question">
         <span class="plan-label">{{t('{agent} asks',{agent})}}</span>

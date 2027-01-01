@@ -158,9 +158,9 @@ onBeforeUnmount(()=>{life.abort();clearInterval(tick);dialog.value?.close()})
       </section>
     </Teleport>
     <Teleport to="#vue-log-overview">
-      <section class="panel log-panel log-overview"><h2>{{ t('Time today') }}</h2>
+      <section v-if="totals.length||error" class="panel log-panel log-overview"><h2>{{ t('Time today') }}</h2>
         <div class="log-today"><ul v-if="totals.length" class="log-totals"><li v-for="[id,ms] in totals" :key="id"><span>{{ category(id) }}</span><strong>{{ human(ms) }}</strong></li></ul>
-          <p v-else-if="state">{{ t('No time logged today.') }}</p><p v-else-if="error">{{ error }}</p></div>
+          <p v-else>{{ error }}</p></div>
         <div class="log-actions"><button type="button" @click="open()">{{ t('View time log') }}</button></div>
       </section>
     </Teleport>

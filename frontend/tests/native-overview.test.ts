@@ -32,6 +32,11 @@ test('Vue Overview owns grouped cards, keyboard search, finance range, and read-
   const navigate = vi.fn()
   vi.stubGlobal('lifeOsSpa',{navigate})
   const request = vi.fn(async (href:string) => {
+    if (href === '/todo-plans.php') return {ok:true,json:async () => ({data:{minimums:[],suggestion:null,tasks:[
+      {id:'inbox',band:'open',reason:{code:'none',values:{}},blockedBy:[],dimensionId:null},
+      {id:'overdue',band:'overdue',reason:{code:'overdue',values:{days:1}},blockedBy:[],dimensionId:null},
+      {id:'first',band:'dormant',reason:{code:'dormant',values:{left:9}},blockedBy:[],dimensionId:null},
+    ]}})}
     const url = new URL(href,'http://localhost')
     const effective = url.searchParams.get('start') === '2026-12-20'
     return {ok:effective,json:async () => ({data:{occurrences:effective ? [{id:'bill',title:'Electricity',direction:'debt',amount:40,date:'2026-12-20',status:'scheduled'}] : []}})}
@@ -47,7 +52,9 @@ test('Vue Overview owns grouped cards, keyboard search, finance range, and read-
   await vi.waitFor(() => expect(find('[data-record="payment:bill"]')?.textContent).toContain('Electricity'))
   expect(host.querySelectorAll('.plan-day')).toHaveLength(3)
   expect(find('.plan-current-time').getAttribute('datetime')).toBe('10:30')
-  expect(find('#overview-overdue-list').textContent).toContain('Overdue task')
+  const nextUp = () => [...host.querySelectorAll('#overview-next-list strong')].map(item => item.textContent)
+  await vi.waitFor(() => expect(nextUp()).toEqual(['Café','Overdue task']))
+  expect(find('#overview-next-list').textContent).toContain('Overdue by 1 day')
   expect(find('[data-record="card:board:card"]')?.textContent).toContain('09:00')
   click('[data-record="card:board:card"]')
   expect(navigate).toHaveBeenLastCalledWith('kanban',{boardId:'board',cardId:'card',source:'overview'})
@@ -55,8 +62,9 @@ test('Vue Overview owns grouped cards, keyboard search, finance range, and read-
   expect(document.activeElement?.id).toBe('overview-search')
   const search = find<HTMLInputElement>('#overview-search')
   search.value = 'CAFE\u0301'; search.dispatchEvent(new Event('input',{bubbles:true}))
-  await vi.waitFor(() => expect(find('#overview-inbox-count').textContent).toBe('1'))
-  expect(find('#overview-inbox-list').textContent).toContain('Café')
+  await vi.waitFor(() => expect(nextUp()).toEqual(['Café']))
+  click('[data-record="next:inbox"]')
+  expect(navigate).toHaveBeenLastCalledWith('todo',{taskId:'inbox',source:'overview'})
   expect(find('[data-record="todo:first"]')).toBeNull()
 
   click('#overview-next')
@@ -65,7 +73,7 @@ test('Vue Overview owns grouped cards, keyboard search, finance range, and read-
   click('#overview-today')
   await vi.waitFor(() => expect(find('.plan-day').dataset.day).toBe('2026-12-20'))
   expect(find('#overview-finance-status').hidden).toBe(true)
-  expect(request.mock.calls.map(([url]) => url)).toEqual([
+  expect(request.mock.calls.map(([url]) => url).filter(url => url !== '/todo-plans.php')).toEqual([
     '/finance-obligations.php?start=2026-12-20&end=2026-12-22',
     '/finance-obligations.php?start=2026-12-23&end=2026-12-25',
   ])
