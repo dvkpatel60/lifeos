@@ -1,0 +1,504 @@
+"""One demanding scenario per feature.
+
+Each returns what the feature saves. "measured" means both ways were really done in the browser. "counted" means the
+by-hand side follows from where the app keeps things, so read it as an estimate. "warning" is friction worth fixing.
+"""
+
+import time
+from datetime import date, timedelta
+
+from harness import Agent
+
+TODOS, BOARDS, GOALS, NOTES = "edi_todos_v1", "kanban_boards_v1", "edi_goals_v1", "edi_notepad_v1"
+
+
+def measured(what, hand, helped):
+    return {"kind": "measured", "what": what, "hand": hand, "helped": helped}
+
+
+def counted(what, hand, helped):
+    return {"kind": "counted", "what": what, "hand": hand, "helped": helped}
+
+
+def cost(what, helped):
+    return {"kind": "cost", "what": what, "helped": helped}
+
+
+def warning(text):
+    return {"kind": "warning", "what": text}
+
+
+def expect(actual, wanted, what):
+    if actual != wanted:
+        raise AssertionError(f"{what}: expected {wanted!r}, got {actual!r}")
+
+
+def holds(condition, what):
+    if not condition:
+        raise AssertionError(what)
+
+
+def today(app):
+    return date.fromisoformat(app.call("/todo-plans.php")["data"]["today"])
+
+
+def day(app, offset):
+    return (today(app) + timedelta(days=offset)).isoformat()
+
+
+def task(key, title, due="", priority="none", **more):
+    return {"id": key, "title": title, "notes": "", "due": due, "priority": priority, "listId": None, "done": False,
+            "subtasks": [], "createdAt": 1, "updatedAt": 1, "completedAt": None, **more}
+
+
+def seed_todos(app, tasks, view="now"):
+    app.seed({TODOS: {"tasks": tasks, "lists": [], "view": view, "sort": "smart"}})
+
+
+def plan(app, key, **fields):
+    app.call("/todo-plans.php?id=" + key, "PATCH", fields)
+
+
+def todo(app, title):
+    return next(item for item in app.saved(TODOS)["tasks"] if item["title"] == title)
+
+
+def titles(app, css):
+    return app.until(lambda: [item.text for item in app.all(css + " .task-title")], css)
+
+
+def messy_week(app):
+    """Twenty-four open to-dos. What matters most is not what is due first or flagged highest."""
+    small = ["Sort the garage", "Clean the gutters", "Update the CV", "Back up photos", "Fix the shelf", "Find a podcast",
+             "Return the jacket", "Read the manual", "Tidy the desk", "Try the new recipe", "Learn a card trick",
+             "Repot the plant", "Organise receipts", "Watch the lecture"]
+    tasks = [
+        task("bill", "Pay the electricity bill", day(app, -2)),
+        task("passport", "Renew the passport", day(app, 44)),
+        task("photos", "Take passport photos"),
+        task("tax", "File the tax return", day(app, 12)),
+        task("gift", "Buy a birthday card", day(app, 3), "high"),
+        task("table", "Book the restaurant", day(app, 2), "high"),
+        task("film", "Pick a film", day(app, 1), "low"),
+        task("car", "Wash the car", day(app, 4), "medium"),
+        task("run", "Plan a long run"),
+        task("call", "Call an old friend"),
+        *[task(f"small{index}", title) for index, title in enumerate(small)],
+    ]
+    seed_todos(app, tasks)
+    plan(app, "passport", estimate_minutes=90, lead_days=42, consequence=3)
+    plan(app, "tax", estimate_minutes=600, consequence=3)
+    plan(app, "film", consequence=0)
+    plan(app, "run", estimate_minutes=45, dimension_id="health")
+    return tasks
+
+
+MATTER = ["Pay the electricity bill", "Renew the passport", "File the tax return"]
+
+
+def now_view(app):
+    """Pick the right next thing out of 24, when the most urgent one is due last because it takes six weeks."""
+    tasks = messy_week(app)
+    app.fresh("todo")
+    app.click("#viewList button", "All tasks")
+    simple = titles(app, "#taskList")
+    app.click("#viewList button", "Now")
+    focus = titles(app, "#nowList")
+    app.shot("now")
+    holds(len(focus) <= 5, f"Now shows {len(focus)} tasks")
+    for title in MATTER:
+        holds(title in focus, f"“{title}” is not in Now: {focus}")
+    ranked = app.call("/todo-plans.php")["data"]["tasks"]
+    holds(all(row["reason"]["text"] in app.find("#nowList").text for row in ranked[:len(focus)]), "A task in Now has no reason")
+    guessed = {"film", "table", "gift", "car"}
+    alarms = [f"“{title}” says “{row['reason']['text']}”" for row in ranked if row["id"] in guessed and "need" in row["reason"]["values"]
+              for title in [next(item["title"] for item in tasks if item["id"] == row["id"])]]
+    warnings = [warning("No time was entered, yet " + "; ".join(alarms))] if alarms else []
+    if "Pick a film" in focus and focus.index("Pick a film") < focus.index("Renew the passport"):
+        warnings.append(warning("“Pick a film”, marked as harmless to miss, ranks above “Renew the passport”"))
+    deepest = max(map(simple.index, MATTER)) + 1
+    return [measured("tasks to read until the three that matter are found", deepest, max(map(focus.index, MATTER)) + 1),
+            measured("tasks on screen", len(simple), len(focus)), *warnings]
+
+
+def plan_panel(app):
+    """Turn a vague to-do into steps, a source and a safe date without writing any of them."""
+    steps = [("Check the photo rules", 10), ("Get two photos taken", 30), ("Fill in form PPTC 054", 25), ("Post it with the fee", 15)]
+    tasks = [task("passport", "Sort out the passport", day(app, 90))]
+    seed_todos(app, tasks)
+    plan(app, "passport", estimate_minutes=80, lead_days=30, state="proposed", proposed_due=day(app, 20),
+         steps=[{"action": action, "minutes": minutes} for action, minutes in steps],
+         sources=[{"url": "https://example.org/passport", "title": "Passport rules", "claim": "Takes 20 working days."}])
+
+    def accept():
+        app.fresh("todo")
+        app.click("#restSection summary")
+        app.click("#restSection .task")
+        app.click(".plan button", "Use this date")
+        app.click(".plan button", "Accept plan")
+        app.until(lambda: len(todo(app, "Sort out the passport")["subtasks"]) == 4, "the steps to be saved")
+
+    def by_hand():
+        app.fresh("todo")
+        app.click("#restSection summary")
+        app.click("#restSection .task")
+        app.date("#detailDue", day(app, 20))
+        for action, _ in steps:
+            app.type("#subtaskTitle", action, enter=True)
+        app.until(lambda: len(todo(app, "Sort out the passport")["subtasks"]) == 4, "the steps to be saved")
+
+    helped = app.measure(accept)
+    expect(todo(app, "Sort out the passport")["due"], day(app, 20), "due date")
+    app.shot("plan")
+    app.fresh("todo")
+    app.click(".task")
+    expect(len(app.until(lambda: app.all("#subtaskList input[type=text], #subtaskList .subtask"), "subtasks")) >= 4, True, "steps after a reload")
+    seed_todos(app, tasks)
+    manual = app.measure(by_hand)
+    return [measured("actions", manual.actions, helped.actions), measured("characters typed", manual.typed, helped.typed)]
+
+
+def hand_off(app):
+    """Hand work to an agent, answer its one question from Overview, and approve the result."""
+    seed_todos(app, [task("sup", "Compare two electricity suppliers", day(app, 1), notes="Small flat, no gas."), *[task(f"n{i}", f"Other job {i}") for i in range(6)]])
+    agent = Agent(app)
+    app.fresh("todo")
+    app.click(".task", "Compare two electricity suppliers")
+    app.click(".handoff button", "Hand off")
+    app.find(".handoff-status")
+    claim = {"claim_id": agent.post("next/claim", {})["claim_id"]}
+    agent.post("sup/ask", {**claim, "question": "Is a one-year contract fine?", "suggested_answer": "Yes, one year"})
+
+    def answer():
+        app.fresh("dashboard")
+        holds("one-year contract" in app.find(".waiting").text, "Overview does not show the question")
+        app.shot("handoff-question")
+        app.click(".waiting .main", "Yes, one year")
+        app.gone(".waiting")
+
+    replied = app.measure(answer)
+    claim = agent.post("next/claim", {})
+    holds("Yes, one year" in str(claim), "The agent did not get the answer with its next claim")
+    agent.post("sup/finish", {"claim_id": claim["claim_id"], "report": "The second one is 80 dollars a year cheaper."})
+    expect(todo(app, "Compare two electricity suppliers")["done"], False, "done before approval")
+
+    def approve():
+        app.fresh("dashboard")
+        app.click(".waiting a", "Review")
+        holds("80 dollars" in app.find(".handoff").text, "The report is missing")
+        app.click(".handoff button", "Approve and complete")
+        app.until(lambda: todo(app, "Compare two electricity suppliers")["done"], "the to-do to be completed")
+
+    approved = app.measure(approve)
+    return [counted("to-dos to open to find what needs you", 7, 1), cost("actions to answer and approve", replied.actions + approved.actions)]
+
+
+def chat(app):
+    """Empty a busy head into one sentence and confirm everything at once."""
+    due = day(app, 59)
+    steps = ["Take photos", "Find the old passport", "Fill in the form", "Book a drop-off"]
+    app.call("/finance-analysis.php", "POST", {"action": "save", "provider": "openai_compatible", "key": "", "model": "played", "baseUrl": "http://localhost:11434/v1"})
+    Agent(app)
+
+    def check():
+        passport = app.until(lambda: todo(app, "Renew passport"), "the to-do")
+        expect(passport["due"], due, "due date")
+        expect([step["title"] for step in passport["subtasks"]], steps, "steps")
+        expect(todo(app, "Call the dentist")["done"], False, "second to-do")
+        request = app.call("/todo-handoffs.php?id=" + passport["id"])["data"]["handoff"]
+        expect([request["state"], request["purpose"]], ["ready", "plan"], "planning request")
+
+    def by_chat():
+        app.fresh("todo")
+        app.click(".ac-launch")
+        app.type(".ac-input", "Renew my passport by March, list the steps and plan it. Also call the dentist.")
+        app.click(".ac-send")
+        app.find(".ac-proposal")
+        app.shot("chat")
+        expect([item for item in app.saved(TODOS)["tasks"]], [], "to-dos saved before confirming")
+        app.click(".ac-confirm")
+        app.gone(".ac-proposal")
+
+    def by_hand():
+        app.fresh("todo")
+        app.type("#quickTitle", "Call the dentist", enter=True)
+        app.type("#quickTitle", "Renew passport")
+        app.date("#quickDue", due)
+        app.click("#quickAdd button[type=submit]")
+        app.click("#restSection summary")
+        app.click("#restSection .task", "Renew passport")
+        for step in steps:
+            app.type("#subtaskTitle", step, enter=True)
+        app.click(".handoff button", "Ask for a plan")
+        app.find(".handoff-status")
+
+    seed_todos(app, [])
+    helped = app.measure(by_chat)
+    check()
+    app.driver.refresh()
+    app.click(".ac-launch")
+    app.click(".ac-dialog button", "Saved conversations")
+    holds("passport" in app.find(".ac-history").text, "The conversation was not saved")
+    seed_todos(app, [])
+    manual = app.measure(by_hand)
+    check()
+    return [measured("actions", manual.actions, helped.actions), measured("characters typed", manual.typed, helped.typed)]
+
+
+def revisions(app):
+    return {"edi_obligations_v1": None, **app.call("/state.php")["revisions"]}
+
+
+def ensure_bill(app, title, due, amount):
+    first = today(app)
+    if title in [item["title"] for item in app.call(f"/finance-obligations.php?start={first}&end={first}")["data"]["plans"]]:
+        return
+    app.call("/finance-obligations.php", "POST", {"action": "create", "plan": {
+        "title": title, "payee": "", "direction": "debt", "startDate": due, "notes": "", "frequency": "monthly", "interval": 1,
+        "type": "recurring", "amount": amount, "optional": False, "count": None, "endDate": None}, "revisions": revisions(app)})
+
+
+def spread_out(app):
+    """Deadlines in four places: to-dos, a board, a goal and a bill."""
+    seed_todos(app, [task("slip", "Send the slip", day(app, 0)), task("late", "Return the library book", day(app, -3)),
+                     task("tax", "File the tax return", day(app, 9))])
+    plan(app, "tax", estimate_minutes=600, lead_days=21, consequence=3)
+    app.seed({BOARDS: {"activeBoardId": "home", "allProjects": False, "boards": [{"id": "home", "name": "Kitchen", "description": "", "labelDefs": [], "columns": [
+        {"id": "todo", "name": "To Do", "cards": [{"id": "tiles", "title": "Order the tiles", "dueDate": day(app, 0), "dueTime": "", "labelIds": [], "checklist": [], "completed": False}]},
+        {"id": "done", "name": "Done", "cards": []}]}]}})
+    app.seed({GOALS: {"goals": [{"id": "race", "title": "Run a half-marathon", "category": "Health", "priority": "high", "status": "active", "deadline": day(app, 0),
+                       "createdAt": 1, "updatedAt": 1, "measures": [], "progressSource": "checklist", "tasks": [{"id": "t1", "title": "Run 10 km", "done": False}]}]}})
+    ensure_bill(app, "Rent", day(app, 0), 1500)
+
+
+DEADLINES = ["Send the slip", "Return the library book", "File the tax return", "Order the tiles", "Run a half-marathon", "Rent"]
+
+
+def alerts(app):
+    """See every deadline that needs you in one place, and jump straight to the record."""
+    spread_out(app)
+    app.fresh("focus")
+
+    def look():
+        app.click("#dueBell")
+        app.until(lambda: all(title in app.find("#duePanel").text for title in DEADLINES), "all six deadlines in the bell")
+
+    helped = app.measure(look)
+    rows = app.texts(".due-item")
+    app.shot("alerts")
+    for title in DEADLINES:
+        expect(sum(title in row for row in rows), 1, f"times “{title}” is listed")
+    app.click(".due-item", "Order the tiles")
+    expect(app.until(lambda: app.find("#cardTitle").get_attribute("value"), "the card"), "Order the tiles", "opened card")
+    return [counted("pages to check for deadlines", 4, 1), cost("actions to see all six", helped.actions)]
+
+
+def calendar(app):
+    """Plan one day from every source, then find only what is overdue."""
+    spread_out(app)
+    app.fresh("calendar")
+    app.until(lambda: all(title in app.find("#dayTasks").text for title in ("Order the tiles", "Rent")), "the card and the bill")
+    app.shot("calendar")
+    holds("Send the slip" in app.find("#dayTasks").text,
+          f"A to-do due today is not on the calendar, and it says {app.find('#overdueCount').text} overdue while a to-do is 3 days late")
+    expect(app.find("#overdueCount").text, "1", "overdue count")
+    app.click("#overdueBtn")
+    shown = app.until(lambda: [item.text for item in app.all("main .calendar-event, main .schedule-task")], "overdue items")
+    holds(all("Return the library book" in item for item in shown), f"The overdue filter also shows {shown}")
+    return [counted("pages to check to plan today", 3, 1)]
+
+
+def overview(app):
+    """Come back after a break and see the day, what is late, and find one thing by name."""
+    spread_out(app)
+    app.fresh("dashboard")
+    board = app.until(lambda: (lambda text: "Order the tiles" in text and "Send the slip" in text and text)(app.find("#overview-planner").text), "today in the planner")
+    holds("Return the library book" in board, "The overdue to-do is missing from Overview")
+    app.shot("overview")
+    found = app.measure(lambda: app.type("#overview-search", "tiles"))
+    app.until(lambda: "Send the slip" not in app.find("#overview-planner").text, "the search to filter")
+    app.click(".plan-item", "Order the tiles")
+    expect(app.until(lambda: app.find("#cardTitle").get_attribute("value"), "the card"), "Order the tiles", "opened card")
+    return [counted("pages to check after a break", 4, 1), cost("actions to open one item by name", found.actions + 1)]
+
+
+def dues(app):
+    """What is owed this month and next."""
+    first = today(app).replace(day=1)
+    last = (first + timedelta(days=62)).replace(day=1) - timedelta(days=1)
+    return app.call(f"/finance-obligations.php?start={first}&end={last}")["data"]["occurrences"]
+
+
+def finance(app):
+    """Pay a monthly bill once: the expense, the balance and next month look after themselves."""
+    ensure_bill(app, "Internet", day(app, 0), 90)
+    app.fresh("finance")
+
+    bill = next(item for item in dues(app) if item["title"] == "Internet")
+
+    def pay():
+        app.click(f"[data-pay='{bill['id']}']")
+        app.until(lambda: app.all("#obPayDialog"), "the payment form")
+        category = app.find("#obPayCategory")
+        if not category.get_attribute("value"):
+            app.driver.execute_script("arguments[0].selectedIndex = [...arguments[0].options].findIndex(o => o.value === 'loans' || /Bills/.test(o.text)); arguments[0].dispatchEvent(new Event('change', {bubbles: true}))", category)
+            app.work.actions += 1
+        app.shot("finance")
+        app.click("#obSavePayment")
+        app.gone("#obPayDialog")
+
+    helped = app.measure(pay)
+    expect([item["status"] == "paid" for item in dues(app) if item["title"] == "Internet"], [True, False], "this month paid, next month open")
+    periods = app.saved("daramd_periods_v1")
+    booked = [entry for period in periods.values() for entry in period.get("expenses", []) if "Internet" in str(entry)]
+    expect(len(booked), 1, "expenses booked")
+    return [counted("records to update yourself", 3, 1), cost("actions to pay", helped.actions)]
+
+
+def goals_and_habits(app):
+    """Tick one habit and see the goal, Growth and the streak move without touching them."""
+    habits = app.call("/habittify/api.php?route=habits")["habits"]
+    exercise = next(item for item in habits if item["name"] == "Exercise")
+    app.seed({GOALS: {"goals": [{"id": "fit", "title": "Exercise 24 days a month", "category": "Health", "priority": "high", "status": "active", "startDate": day(app, -1), "deadline": day(app, 60),
+                       "createdAt": 1, "updatedAt": 1, "measures": [], "tasks": [], "progressSource": "habit",
+                       "habitProgress": {"habitId": str(exercise["id"]), "habitName": "Exercise", "targetDays": 4}}]}})
+    app.fresh("goals")
+    before = app.find(".goal-card-pct").text
+    app.measure(lambda: (app.open("habittify"), app.click(f"[data-toggle-today='{exercise['id']}']")))
+    logs = f"/habittify/api.php?route=logs&start={day(app, 0)}&end={day(app, 0)}"
+    app.until(lambda: exercise["id"] in (app.call(logs)["logs"] or {}).get(day(app, 0), []), "the habit to be saved")
+    app.open("goals")
+    after = app.until(lambda: app.find(".goal-card-pct").text != before and app.find(".goal-card-pct").text, "goal progress to move")
+    app.shot("goals")
+    return [counted(f"places to record it (goal went from {before} to {after})", 2, 1)]
+
+
+def kanban(app):
+    """Finish a card and have its deadline stop asking for attention everywhere."""
+    spread_out(app)
+    app.fresh("kanban")
+    finished = lambda: any(card.get("completed") for column in app.saved(BOARDS)["boards"][0]["columns"] for card in column["cards"])
+
+    def complete(close):
+        app.click(".card", "Order the tiles")
+        app.click("#cardCompleted")
+        app.click(close)
+        app.gone("#cardModal")
+
+    complete("#closeCardModal")
+    time.sleep(1.5)  # Longer than the app takes to save.
+    warnings = []
+    if not finished():
+        warnings.append(warning("Ticking a card complete and closing it with × drops the change without saying so"))
+        complete("#cardForm button[type=submit]")
+        app.until(finished, "the card to be completed")
+    app.shot("kanban")
+    app.open("calendar")
+    app.until(lambda: "Rent" in app.find("#dayTasks").text, "the agenda")
+    holds(not [item for item in app.all("#dayTasks button:not(.completed)") if "Order the tiles" in item.text], "The finished card is still open on the calendar")
+    app.click("#dueBell")
+    app.until(lambda: "Send the slip" in app.find("#duePanel").text, "the bell")
+    holds("Order the tiles" not in app.find("#duePanel").text, "The finished card still raises an alert")
+    return [counted("places to clear the deadline", 3, 1), *warnings]
+
+
+def notepad(app):
+    """Overwrite an important note, leave, come back, and still get the old text back."""
+    original = "Landlord agreed: new window by March, rent frozen until then."
+    app.seed({NOTES: {"notes": [{"id": "lease", "title": "Lease call", "body": original, "format": "markdown", "updatedAt": 1}], "activeId": "lease", "sort": "manual"}})
+    app.fresh("notepad")
+    body = lambda: app.saved(NOTES)["notes"][0]["body"]
+    app.type("#notepadInput", "oops")
+    app.until(lambda: "oops" in body() and original not in body(), "the overwrite to be saved")
+    app.open("dashboard")
+    app.open("notepad")
+
+    def restore():
+        app.click("#noteHistory")
+        rows = app.until(lambda: app.all("[data-revision]"), "saved versions")
+        for index in range(len(rows)):
+            app.driver.execute_script("arguments[0].click()", app.all("[data-revision]")[index])
+            app.work.actions += 1
+            app.until(lambda: app.find(".revision-restore").is_enabled(), "the preview")
+            if original in preview(app):
+                break
+        app.shot("notepad")
+        app.click(".revision-restore")
+        app.accept()
+        app.until(lambda: original in body(), "the old text to come back")
+
+    helped = app.measure(restore)
+    return [counted("characters to remember and retype", len(original), helped.typed), cost("actions", helped.actions)]
+
+
+def preview(app):
+    return app.driver.execute_script("""const box = document.querySelector('.revision-detail');
+        return [box.innerText, ...[...box.querySelectorAll('textarea')].map(item => item.value)].join(' ')""")
+
+
+def growth(app):
+    """Get interrupted halfway through a weekly review, lose nothing, and see last week's intention."""
+    app.fresh("growth")
+    app.click("#reviewBtn")
+    app.click("#reviewNext")
+    app.type("[id^='review-next-']", "Call grandma on Sunday")
+    app.click(".review-close")
+    app.open("finance")
+    app.open("growth")
+    app.click("#reviewBtn")
+    kept = app.until(lambda: app.driver.execute_script("return [...document.querySelectorAll(\"[id^='review-next-']\")].map(item => item.value).find(Boolean)"), "the draft")
+    expect(kept, "Call grandma on Sunday", "draft after the interruption")
+    while not app.all("#saveReview"):
+        app.click("#reviewNext")
+    app.shot("growth")
+    app.click("#saveReview")
+    app.until(lambda: (app.saved("edi_growth_v1") or {}).get("reviews"), "the review to be saved")
+    app.driver.refresh()
+    app.click("#reviewBtn")
+    app.click("#reviewNext")
+    holds("Call grandma on Sunday" in app.find(".review-previous").text, "Last week's intention is not shown")
+    return [counted("things to remember until next week", 1, 0)]
+
+
+def time_log(app):
+    """Start the clock, wander through other pages, and still get an honest record."""
+    before = len(app.call("/time-logs.php")["entries"])
+    app.fresh("focus")
+    app.click(".log-focus .log-primary", "Start logging")
+    for page in ("todo", "finance", "notepad"):
+        app.open(page)
+        holds("is-running" in app.find(".log-nav").get_attribute("class"), f"The running timer is not visible on {page}")
+    first = app.find(".log-nav").text
+    app.until(lambda: app.find(".log-nav").text != first, "the clock to keep counting")
+    app.driver.refresh()
+    app.until(lambda: "is-running" in app.find(".log-nav").get_attribute("class"), "the timer after a reload")
+    app.shot("timer")
+    app.click(".log-nav")
+    app.click(".workspace-log-dialog .stop")
+    app.until(lambda: app.call("/time-logs.php")["active"] is None, "the timer to stop")
+    expect(len(app.call("/time-logs.php")["entries"]) - before, 1, "entries saved")
+    return [counted("times to note down", 2, 0)]
+
+
+def undo(app):
+    """Delete the wrong to-do, subtasks and all, and take it back."""
+    seed_todos(app, [task("trip", "Plan the trip", notes="Flights held until Friday.", subtasks=[{"id": "a", "title": "Book the flight", "done": True}, {"id": "b", "title": "Ask for leave", "done": False}])])
+    app.fresh("todo")
+    before = todo(app, "Plan the trip")
+    app.click("#nowList .task")
+    app.click("#deleteTask")
+    app.until(lambda: not app.saved(TODOS)["tasks"], "the to-do to be deleted")
+    app.shot("undo")
+    app.click("#toast button")
+    app.until(lambda: app.saved(TODOS)["tasks"], "the to-do to come back")
+    after = todo(app, "Plan the trip")
+    for field in ("notes", "subtasks", "due", "priority"):
+        expect(after[field], before[field], field)
+    return [counted("details to rebuild from memory", 3, 0)]
+
+
+SCENARIOS = {
+    "Now": now_view, "Plan": plan_panel, "Agents": hand_off, "Chat": chat, "Alerts": alerts, "Calendar": calendar, "Overview": overview,
+    "Finance": finance, "Goals and habits": goals_and_habits, "Kanban": kanban, "Notepad": notepad, "Growth review": growth,
+    "Time log": time_log, "Undo": undo,
+}
