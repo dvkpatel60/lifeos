@@ -314,6 +314,15 @@ await configureChat(auth);
 const aiSettings = async session => (await request('/finance-analysis.php',{session})).data;
 const savedAi = await aiSettings('owner');
 assert.deepEqual([savedAi.provider,savedAi.model,savedAi.baseUrl,savedAi.hasKey],['openai_compatible','test/chat','https://example.org/v1',true]);
+// With tools, one question can take several lookups, and a change still waits for the user.
+const looked = (await chat('message',{message:'Tools: rank',view:{page:'todo',id:'someone-elses'}})).data;
+assert.match(looked.reply,/^Seen: \{"today"/);
+assert.match(looked.reply,/"looking_at":\{"page":"todo"\}/);
+assert.equal(looked.partial,false);
+await chat('message',{message:'Tools: rank',view:{page:'nowhere'}},{want:422});
+const toolProposal = (await chat('message',{message:'Tools: propose'})).data.proposal;
+assert.match(toolProposal.label,/From tools/);
+await chat('cancel',{id:toolProposal.id});
 assert.deepEqual(Object.keys(savedAi).sort(),['baseUrl','connections','csrf','features','hasKey','model','provider','providers']);
 accounts.returning = new Map();
 const visit = await login('returning', owner, secret);

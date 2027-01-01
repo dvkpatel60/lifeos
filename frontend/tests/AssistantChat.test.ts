@@ -29,6 +29,14 @@ async function send(w: VueWrapper, text = 'Add task: Call Alex') {
 }
 
 describe('assistant component', () => {
+  it('says what is on screen and marks a partial answer', async () => {
+    const message = vi.fn(async () => ({reply: 'Half of it', proposal: null, partial: true}))
+    const w = setup({message, decide: vi.fn()})
+    await w.setProps({page: 'todo', recordId: 'one'})
+    await send(w, 'Explain this')
+    expect(message).toHaveBeenCalledExactlyOnceWith('Explain this', {page: 'todo', id: 'one'})
+    expect(w.get('.ac-partial').text()).toContain('Partial answer')
+  })
   it('puts focus back on the launcher and restores the original scroll lock', async () => {
     const w = setup({message: vi.fn(), decide: vi.fn()})
     document.documentElement.style.overflow = 'auto'
@@ -100,7 +108,7 @@ describe('assistant component', () => {
     expect(message).not.toHaveBeenCalled()
     await input.trigger('keydown', {key: 'Enter'})
     await flushPromises()
-    expect(message).toHaveBeenCalledExactlyOnceWith('My tasks')
+    expect(message).toHaveBeenCalledExactlyOnceWith('My tasks', undefined)
   })
 })
 
@@ -133,7 +141,7 @@ it('dictates finalized segments into an editable existing draft and sends only w
   await w.get('.ac-input').setValue('Edited draft')
   await w.get('form').trigger('submit')
   await flushPromises()
-  expect(message).toHaveBeenCalledExactlyOnceWith('Edited draft')
+  expect(message).toHaveBeenCalledExactlyOnceWith('Edited draft', undefined)
 })
 
 it('recovers from voice network errors and ignores stale callbacks', async () => {

@@ -217,7 +217,7 @@ function ai_call(callable $http, string $method, string $url, array $headers, ?s
         $response['status'] === 429 => 'The AI provider is rate limiting this key or it is out of credit. Try again later.',
         default => 'The AI provider returned an error (HTTP ' . $response['status'] . ').',
     };
-    throw new AiException($message . ($detail !== '' ? ' ' . $detail : ''));
+    throw new AiException($message . ($detail !== '' ? ' ' . $detail : ''), $response['status']);
 }
 
 function ai_model_is_free(array $model): bool

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {ref,shallowRef,onMounted,onBeforeUnmount,type Component} from 'vue'
+import {computed,ref,shallowRef,onMounted,onBeforeUnmount,type Component} from 'vue'
 import { useRoute } from 'vue-router'
 import Workspace from '../views/workspace.vue'
 import WorkspaceNav from './WorkspaceNav.vue'
@@ -16,6 +16,7 @@ import { featureAi, loadAi } from './workspace-ai'
 import AssistantChat from '../AssistantChat.vue'
 import {createChat,type Chat} from '../chat-api'
 import { useShellState } from './shell-state'
+import { openRecord } from './open-record'
 import type { RouteName } from './targets'
 import '../../../public_html/assets/goal-progress.js'
 import '../../../public_html/assets/assistant-chat.css'
@@ -35,6 +36,7 @@ function updateScene(){
   sceneStyle.value=focusColors(hours+minutes/60)
 }
 const chat=shallowRef<Chat>()
+const recordId=computed(()=>route.name==='goals' ? state.targetsByRoute.goals?.goal : openRecord.value?.page===route.name ? openRecord.value?.id : undefined)
 const t=(key:string,params?:Record<string,string>)=>window.lifeOsI18n?.t(key,params)??key
 onMounted(async()=>{
   updateScene()
@@ -72,7 +74,7 @@ onBeforeUnmount(()=>{sceneLife.abort();window.clearInterval(sceneTimer)})
   </Workspace>
   <WorkspaceDue />
   <WorkspaceTimeLog />
-  <Teleport to="body"><div v-if="chat && featureAi('chat')?.model" data-lifeos-chat="vue" data-i18n-skip><AssistantChat :chat="chat" :t="t" :page="String(route.name ?? '')"/></div></Teleport>
+  <Teleport to="body"><div v-if="chat && featureAi('chat')?.model" data-lifeos-chat="vue" data-i18n-skip><AssistantChat :chat="chat" :t="t" :page="String(route.name ?? '')" :record-id="recordId"/></div></Teleport>
 </template>
 
 <style>

@@ -14,8 +14,10 @@ export interface BrowserStore {
   sync(): Promise<unknown>
 }
 export type Translate = (message: string, params?: Record<string, string>) => string
+/** What is on screen. The server checks it and reads the record itself. */
+export type View = { page: string; id?: string }
 export interface Chat {
-  message(text: string): Promise<{ reply: string; proposal: Proposal | null }>
+  message(text: string, view?: View): Promise<{ reply: string; proposal: Proposal | null; partial?: boolean }>
   decide(apply: boolean, proposal: Proposal): Promise<string>
 }
 export class ChatResponseError extends Error {
@@ -39,7 +41,7 @@ export function createChat(
   const unreachable = () => t('Could not reach LifeOS. Try again.')
   async function post(
     action: 'message' | 'apply' | 'cancel', body: Record<string, unknown>, csrf?: string,
-  ): Promise<{ reply: string; changed?: unknown; proposal?: unknown; habitChanged?: unknown }> {
+  ): Promise<{ reply: string; changed?: unknown; proposal?: unknown; habitChanged?: unknown; partial?: unknown }> {
     const token = csrf ?? await store.csrfToken()
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), action==='message'?315000:15000)
@@ -54,16 +56,16 @@ export function createChat(
         throw new ChatResponseError(typeof data?.error === 'string' ? data.error : unreachable(), response.status)
       }
       if (!data || typeof data.reply !== 'string') throw new Error(unreachable())
-      return { reply: data.reply, changed: data.changed, proposal: data.proposal, habitChanged: data.habitChanged }
+      return { reply: data.reply, changed: data.changed, proposal: data.proposal, habitChanged: data.habitChanged, partial: data.partial }
     } finally { clearTimeout(timeout) }
   }
   return {
-    async message(text) {
+    async message(text, view) {
       await store.flush?.()
-      const data = await post('message', { message: text })
+      const data = await post('message', view ? { message: text, view } : { message: text })
       const proposal = proposalFrom(data.proposal)
       if (data.proposal != null && !proposal) throw new Error(t('This change could not be prepared. Send the request again.'))
-      return { reply: data.reply, proposal }
+      return { reply: data.reply, proposal, partial: data.partial === true }
     },
     async decide(apply, proposal) {
       if (!apply) return (await post('cancel', { id: proposal.id })).reply

@@ -2189,5 +2189,8 @@
   "The plan was not requested. Open the task to try again.": "Le plan n’a pas été demandé. Ouvrez la tâche pour réessayer.",
   "Brief copied": "Résumé copié",
   "Add the task and ask an agent for a plan": "Ajouter la tâche et demander un plan à un agent",
-  "Plan it": "Planifier"
+  "Plan it": "Planifier",
+  "What now?": "Et maintenant ?",
+  "What should I do in the next 30 minutes?": "Que devrais-je faire dans les 30 prochaines minutes ?",
+  "Partial answer: this question reached its limit.": "Réponse partielle : cette question a atteint sa limite."
 }

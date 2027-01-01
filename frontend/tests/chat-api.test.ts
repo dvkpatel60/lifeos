@@ -30,7 +30,7 @@ describe('Vue chat browser contract', () => {
   it('only prepares a proposal for a message, with same-origin session and CSRF', async () => {
     const {chat, request, publish} = setup()
     request.mockResolvedValue(response({reply: 'Review', proposal: todo}))
-    expect(await chat.message('Add task: Call Alex')).toEqual({reply: 'Review', proposal: todo})
+    expect(await chat.message('Add task: Call Alex')).toEqual({reply: 'Review', proposal: todo, partial: false})
     expect(request).toHaveBeenCalledOnce()
     const [url, opts] = request.mock.calls[0]
     expect(url).toBe('/assistant-chat.php/message')

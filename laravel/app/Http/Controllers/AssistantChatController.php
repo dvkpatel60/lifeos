@@ -15,6 +15,7 @@ final class AssistantChatController extends BrowserEndpoint
     private const TODOS = 'edi_todos_v1';
     private const PENDING = 'assistant_chat_pending';
     private const HISTORY = 'assistant_chat_history_';
+    private const JSON_ONLY = 'assistant_chat_json_only_';
 
     public function handle(Request $request): Response
     {
@@ -58,12 +59,20 @@ final class AssistantChatController extends BrowserEndpoint
 
     private function message(Request $request, StateStore $store, \PDO $db, array $body, array $config): array
     {
-        api_fields($body, ['message']);
+        api_fields($body, ['message', 'view']);
         $text = api_text($body['message'] ?? '', 'message', 2000, true);
         $session = $request->session();
         $session->forget(self::PENDING);
         $history = $session->get($this->historyKey($config), []);
-        $intent = workspace_chat_intent($config, $text, null, $history, ['today'=>api_today(), ...life_os_effective_dates()]);
+        require_once dirname(__DIR__, 4).'/lib/assistant_tools.php';
+        $dates = ['today'=>api_today(), ...life_os_effective_dates()];
+        // A model that cannot use tools gets the older one-decision prompt, and is not asked twice.
+        $jsonOnly = self::JSON_ONLY.$this->historyKey($config);
+        $result = $session->get($jsonOnly) === true ? null
+            : assistant_run($config, $text, $history, assistant_view($store, $body['view'] ?? null), $store, $db, $dates);
+        if (isset($result['reply'])) return $result;
+        $intent = $result['intent'] ?? workspace_chat_intent($config, $text, null, $history, $dates);
+        if ($result === null) $session->put($jsonOnly, true);
         $action = $intent['action'];
         if ($action === 'query') {
             require_once dirname(__DIR__, 4).'/lib/workspace_chat_query.php';
@@ -91,10 +100,7 @@ final class AssistantChatController extends BrowserEndpoint
         }
 
         if ($action === 'expense_categories') {
-            $periods = finance_periods($store);
-            $period = finance_active($store, $periods);
-            $unit = $store->raw('edi_currency_v1') ?: LIFE_OS_CURRENCY;
-            return ['reply' => chat_expense_categories($periods[$period], $period, $unit)];
+            return ['reply' => assistant_expense_categories($store)];
         }
 
         if (in_array($action, ['add_expense', 'add_income', 'add_category'], true)) {
@@ -172,6 +178,7 @@ final class AssistantChatController extends BrowserEndpoint
                 "Add to Todo inbox: “{$title}”".$details);
         }
         if ($action === 'set_goal') {
+            if (!is_numeric($intent['percent'] ?? null)) return ['reply' => 'Enter a percentage from 0 to 100.'];
             $percent = (float) $intent['percent'];
             if ($percent < 0 || $percent > 100) {
                 return ['reply' => 'Enter a percentage from 0 to 100.'];

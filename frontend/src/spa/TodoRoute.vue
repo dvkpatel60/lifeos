@@ -8,6 +8,7 @@ import { avoidFriday, nextDue, REPEATS, type Repeat, inView, LIST_COLORS, normal
 import { reasonText, useTodoRanking } from './useTodoRanking'
 import type { Step } from './useTodoPlan'
 import { changeHandoff } from './handoffs'
+import { openRecord } from './open-record'
 import { loadClassicScript } from './classic'
 import css from '../../../public_html/todo/static/style.css?raw'
 
@@ -381,6 +382,7 @@ watch([()=>props.active,()=>props.taskId],([active,id],[wasActive])=>{
 // Also when the day changes, because every deadline is then a day closer.
 watch(()=>ready.value && props.active && isNow.value && today.value,wanted=>{ if(wanted) void refreshRanking() })
 watch(()=>[current.value?.id,current.value?.title],()=>void nextTick(fitTitle))
+watch(()=>current.value?.id,id=>{ openRecord.value = id ? {page:'todo',id} : null })
 const lifetime=new AbortController()
 const scopedCss='@scope (.lifeos-spa-todo) {\n'+css.replace(/^@import[^;]*;[^\n]*\n/m,'')
   .replace('html, body {',':scope {').replace(':root',':scope')
@@ -406,7 +408,7 @@ onMounted(async()=>{
     document.addEventListener('keydown',onKey,{capture:true,signal})
   }catch{if(!disposed)failed.value=true}
 })
-onBeforeUnmount(()=>{disposed=true;lifetime.abort();clearTimeout(saveTimer);clearTimeout(toastTimer);clearInterval(dayTimer)})
+onBeforeUnmount(()=>{disposed=true;openRecord.value=null;lifetime.abort();clearTimeout(saveTimer);clearTimeout(toastTimer);clearInterval(dayTimer)})
 </script>
 
 <template>

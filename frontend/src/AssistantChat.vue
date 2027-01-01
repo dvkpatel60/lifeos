@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { ChatResponseError, type Chat, type Proposal, type Translate } from './chat-api'
+import { ChatResponseError, type Chat, type Proposal, type Translate, type View } from './chat-api'
 
 import { useChatVoice } from './useChatVoice'
 import AiSwitcher from './spa/AiSwitcher.vue'
 
-const props = defineProps<{ chat: Chat; t: Translate; page?: string }>()
+const props = defineProps<{ chat: Chat; t: Translate; page?: string; recordId?: string }>()
 const t = props.t
 const chips = [
+  ['What now?', 'What should I do in the next 30 minutes?'],
   ['Add expense', 'I spent 250000 on groceries at the supermarket.'],
   ['Add income', 'Record 5000000 income from freelance work.'],
   ['Budget category', 'Create a Books budget category with a limit of 500000.'],
@@ -30,7 +31,7 @@ const inEditor = ref(false)
 const status = ref('')
 const retry = shallowRef<(() => Promise<void>) | null>(null)
 const proposal = shallowRef<Proposal | null>(null)
-const messages = ref<{id: number; kind: 'user' | 'assistant'; text: string}[]>([])
+const messages = ref<{id: number; kind: 'user' | 'assistant'; text: string; partial?: boolean}[]>([])
 const { listening, toggle: toggleVoice, stop: stopVoice } = useChatVoice(text => {
   const combined = [input.value.trim(), text].filter(Boolean).join(' ')
   if (combined.length > 2000) { show(t('Try a shorter voice message.')); return }
@@ -62,8 +63,8 @@ onBeforeUnmount(() => {
   }
 })
 function bottom() { if (opened.value && centre.value) centre.value.scrollTop = centre.value.scrollHeight }
-function append(kind: 'user' | 'assistant', text: string) {
-  messages.value = [...messages.value.slice(-19), {id: ++nextId, kind, text}]
+function append(kind: 'user' | 'assistant', text: string, partial = false) {
+  messages.value = [...messages.value.slice(-19), {id: ++nextId, kind, text, partial}]
   void nextTick(bottom)
 }
 function show(value = '', action: (() => Promise<void>) | null = null) {
@@ -118,9 +119,10 @@ async function submit(message: string, repeat = false): Promise<void> {
   if (!repeat) append('user', message)
   show(t('Sending…'))
   try {
-    const result = await props.chat.message(message)
+    const view: View | undefined = props.page ? { page: props.page, ...(props.recordId && { id: props.recordId }) } : undefined
+    const result = await props.chat.message(message, view)
     if (!active) return
-    append('assistant', result.reply)
+    append('assistant', result.reply, result.partial)
     proposal.value = result.proposal
     show()
   } catch (error) {
@@ -208,6 +210,7 @@ async function decide(apply: boolean) {
         <article v-for="message in messages" :key="message.id" class="ac-message" :class="'ac-' + message.kind">
           <span class="ac-speaker">{{ message.kind === 'user' ? t('You') : 'LifeOS' }}</span>
           <p class="ac-bubble" dir="auto">{{ message.text }}</p>
+          <small v-if="message.partial" class="ac-partial">{{ t('Partial answer: this question reached its limit.') }}</small>
         </article>
       </div>
       <section v-if="proposal" ref="proposalNode" class="ac-proposal" tabindex="-1">
