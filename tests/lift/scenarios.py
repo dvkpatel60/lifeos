@@ -4,6 +4,7 @@ Each returns what the feature saves. "measured" means both ways were really done
 by-hand side follows from where the app keeps things, so read it as an estimate.
 """
 
+import time
 from datetime import date, timedelta
 
 from harness import Agent, run_planner
@@ -570,7 +571,18 @@ def time_log(app):
     app.click(".workspace-log-dialog .stop")
     app.until(lambda: app.call("/time-logs.php")["active"] is None, "the timer to stop")
     expect(len(app.call("/time-logs.php")["entries"]) - before, 1, "entries saved")
-    return [counted("times to note down", 2, 0)]
+
+    ended = int((time.time() - 600) * 1000)
+    app.seed({"edi_focus_v1": {"mode": "focus", "deadline": ended, "remaining": 1500, "round": 0, "history": [], "lengths": {"focus": 25, "short": 5, "long": 15}}})
+    app.fresh("focus")
+    sessions = lambda: [row for row in app.call("/time-logs.php")["entries"] if row["title"] == "Focus session"]
+    app.until(sessions, "the finished focus session in the time log")
+    app.driver.refresh()
+    app.until(lambda: app.find("#completed").text == "1", "the focus page after a reload")
+    expect(len(sessions()), 1, "focus sessions logged")
+    app.click(".log-nav")
+    app.shot("focus-session")
+    return [counted("times to note down", 4, 0)]
 
 
 def undo(app):

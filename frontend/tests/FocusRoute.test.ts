@@ -14,16 +14,19 @@ const write=vi.fn(async(key:string,next:string,expected:string|null)=>{
   window.dispatchEvent(new Event('app-storage-change'))
   return revision
 })
+const log=vi.fn(async(_url:string,_init?:RequestInit)=>({ok:true,status:200}))
+const logged=()=>log.mock.calls.map(([url,init])=>[url,JSON.parse(String(init?.body))])
 const now=()=>Date.now()
 const seeded=(overrides:Partial<FocusState>={}) => JSON.stringify({...normalizeFocus(null),...overrides})
 const setStorage=(value:string)=>{wire=value;revision='rev'}
 const read=():FocusState=>JSON.parse(wire!)
 const translator=(s:string,args:Record<string,unknown>={})=>s.replace(/\{([^}]+)\}/g,(_,key:string)=>String(args[key]??''))
 beforeEach(()=>{
-  wire=null; revision=null;write.mockClear()
+  wire=null; revision=null;write.mockClear();log.mockClear()
   vi.useFakeTimers({toFake:['Date','setInterval','clearInterval']}); vi.setSystemTime(midnight-10000)
   vi.stubGlobal('appStorageReady',Promise.resolve())
-  vi.stubGlobal('appStorage',{getItem:()=>wire,getRevision:()=>revision,writeChecked:write})
+  vi.stubGlobal('appStorage',{getItem:()=>wire,getRevision:()=>revision,writeChecked:write,csrfToken:async()=>'token'})
+  vi.stubGlobal('fetch',log)
   vi.stubGlobal('lifeOsDates',{day:(stamp=now())=>stamp<midnight?day1:day2})
   vi.stubGlobal('lifeOsI18n',{t:translator,number:String,digits:String})
   vi.stubGlobal('confirm',()=>true)
@@ -57,6 +60,25 @@ it('finishes a restored timer on the day of its deadline and never double-counts
   document.dispatchEvent(new Event('visibilitychange'))
   await vi.advanceTimersByTimeAsync(2000)
   expect(write).toHaveBeenCalledTimes(1)
+  expect(logged()).toEqual([['/time-logs.php/session',{title:'Focus session',minutes:20,ended_at:new Date(midnight-200).toISOString()}]])
+})
+
+it('keeps a finished session until the time log accepts it, and never logs a break',async()=>{
+  vi.useFakeTimers({toFake:['Date','setInterval','clearInterval','setTimeout','clearTimeout']});vi.setSystemTime(midnight)
+  log.mockResolvedValueOnce({ok:false,status:503})
+  const refreshed=vi.fn();window.addEventListener('lifeos-time-logged',refreshed)
+  setStorage(seeded({deadline:midnight-100}))
+  wrapper=mount(FocusRoute)
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(log).toHaveBeenCalledTimes(1);expect(refreshed).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(30000)
+  expect(log).toHaveBeenCalledTimes(2);expect(refreshed).toHaveBeenCalledTimes(1)
+  expect(logged()[1]).toEqual(logged()[0])
+  await wrapper.get('#start').trigger('click')
+  await vi.advanceTimersByTimeAsync(5*60000+1000)
+  expect(read().mode).toBe('focus')
+  expect(log).toHaveBeenCalledTimes(2)
+  window.removeEventListener('lifeos-time-logged',refreshed)
 })
 
 it('retains changed durations across a refresh and does not overwrite a newer revision',async()=>{

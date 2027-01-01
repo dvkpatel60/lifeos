@@ -16,6 +16,9 @@ final class TimeLogsController extends BrowserEndpoint
 {
     public const STATE_KEY = 'edi_time_logs_v1';
 
+    /** The longest focus interval the timer allows. */
+    private const MAX_SESSION_MINUTES = 180;
+
     private const CATEGORIES = [
         'work' => 'Work',
         'spirituality' => 'Religion & Spirituality',
@@ -54,6 +57,8 @@ final class TimeLogsController extends BrowserEndpoint
                     array_splice($logs, $index, 1);
                 } elseif ($request->isMethod('PATCH')) {
                     $this->edit($logs, (string) $request->route('entry'), $body, $now);
+                } elseif ($request->route('action') === 'session') {
+                    $this->session($logs, $body, $now);
                 } else {
                     $this->transition($logs, (string) $request->route('action'), $body, $now);
                 }
@@ -97,6 +102,44 @@ final class TimeLogsController extends BrowserEndpoint
             $logs[] = $this->metadata($body) + [
                 'id' => api_uuid(), 'title' => '', 'category' => null, 'task_id' => null,
                 'started_at' => $stamp, 'ended_at' => null,
+            ];
+        }
+    }
+
+    /**
+     * Logs a finished focus session. Only minutes without an entry are added, so a running timer
+     * counts once and sending the same session again changes nothing.
+     */
+    private function session(array &$logs, array $body, DateTimeImmutable $now): void
+    {
+        api_fields($body, ['title', 'minutes', 'ended_at']);
+        $minutes = $body['minutes'] ?? null;
+        if (!is_int($minutes) || $minutes < 1 || $minutes > self::MAX_SESSION_MINUTES) {
+            throw new ApiException(422, 'validation_error', 'minutes must be a whole number from 1 to '.self::MAX_SESSION_MINUTES.'.');
+        }
+        $end = strtotime($this->timestamp($body['ended_at'] ?? null, 'ended_at', $now));
+        $free = [[$end - $minutes * 60, $end]];
+        foreach ($logs as $row) {
+            $from = strtotime($row['started_at']);
+            $until = $row['ended_at'] === null ? $now->getTimestamp() : strtotime($row['ended_at']);
+            $left = [];
+            foreach ($free as [$first, $last]) {
+                if ($until <= $first || $from >= $last) {
+                    $left[] = [$first, $last];
+                    continue;
+                }
+                $left[] = [$first, $from];
+                $left[] = [$until, $last];
+            }
+            $free = $left;
+        }
+        foreach ($free as [$first, $last]) {
+            if ($last - $first < 60) {
+                continue;
+            }
+            $logs[] = $this->metadata(['title' => $body['title'] ?? '']) + [
+                'id' => api_uuid(), 'category' => null, 'task_id' => null,
+                'started_at' => gmdate('Y-m-d\TH:i:s\Z', $first), 'ended_at' => gmdate('Y-m-d\TH:i:s\Z', $last),
             ];
         }
     }

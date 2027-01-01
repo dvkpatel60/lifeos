@@ -570,6 +570,32 @@ await request(deletePath, {...auth, method:'DELETE', want:404});
 await request(logPath+'/'+running.id, {...auth, method:'DELETE'});
 assert.equal((await request(logPath, auth)).data.active, null);
 
+// A finished focus session fills only unlogged time, so a repeat or an overlap never counts twice.
+const logClock = Date.now();
+const minutesAgo = count => new Date(logClock - count*60000).toISOString();
+const logSession = (body, want=200) => request(logPath+'/session', {...auth, method:'POST', body, want});
+const loggedMinutes = result => result.data.entries.reduce((sum,row)=>sum+(Date.parse(row.ended_at)-Date.parse(row.started_at))/60000,0);
+await request(logPath+'/session', {session:'owner', method:'POST', body:{minutes:25,ended_at:minutesAgo(60)}, want:403});
+await logSession({minutes:0,ended_at:minutesAgo(60)}, 422);
+await logSession({minutes:181,ended_at:minutesAgo(60)}, 422);
+await logSession({minutes:25,ended_at:minutesAgo(-5)}, 422);
+await logSession({minutes:25}, 422);
+const session = {title:'Focus session',minutes:25,ended_at:minutesAgo(60)};
+const focused = await logSession(session);
+assert.equal(focused.data.active, null);
+assert.deepEqual(focused.data.entries.map(row=>row.title), ['Focus session']);
+assert.equal(loggedMinutes(focused), 25);
+assert.deepEqual((await logSession(session)).data.entries, focused.data.entries);
+const around = await logSession({title:'Focus session',minutes:60,ended_at:minutesAgo(50)});
+assert.equal(around.data.entries.length, 3);
+assert.equal(loggedMinutes(around), 60);
+const liveTimer = (await request(logPath+'/start', {...auth, method:'POST', body:{}})).data.active;
+await request(logPath+'/'+liveTimer.id, {...auth, method:'PATCH', body:{started_at:minutesAgo(40)}});
+const during = await logSession({title:'Focus session',minutes:25,ended_at:minutesAgo(5)});
+assert.equal(during.data.active.id, liveTimer.id);
+assert.equal(during.data.entries.length, 3);
+for (const row of [liveTimer,...during.data.entries]) await request(logPath+'/'+row.id, {...auth, method:'DELETE'});
+
 const attachment = await request('/attachments.php?id='+id, {...auth, json:false});
 assert.equal(attachment.text,'attachment fixture');
 assert(attachment.response.headers.get('content-disposition')?.startsWith('attachment;'));
