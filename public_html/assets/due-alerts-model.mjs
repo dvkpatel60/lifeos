@@ -1,4 +1,4 @@
-// Due-date alerts for Kanban cards, finance payments and goal deadlines.
+// Alerts for Kanban cards, finance payments, goal deadlines and todos.
 // In-app: a bell with a badge and grouped list, plus an Overview banner.
 // Browser notifications fire at the due time (and a card's own earlier reminder)
 // while LifeOS is open. Already-shown alerts are remembered per device, so the
@@ -35,9 +35,25 @@ const dueAtOf = (date, time) => {
 /**
  * Normalize every source into one list of open, dated items.
  * `goalDone(goal)` reports whether a goal is complete (progress is computed elsewhere).
+ * `questions` ({todo_id, question, updated_at}) and `risks` ({id, reason}) come from the server.
+ * A todo appears once, whatever the number of reasons.
  */
-export function collectDueItems({ boards = [], goals = [], payments = [], goalDone = () => false, currency = '' } = {}) {
+export function collectDueItems({ boards = [], goals = [], payments = [], todos = [], questions = [], risks = [], goalDone = () => false, currency = '' } = {}) {
   const items = [];
+  const asked = new Map(questions.map(question => [question.todo_id, question]));
+  const atRisk = new Map(risks.map(risk => [risk.id, risk]));
+  for (const todo of Array.isArray(todos) ? todos : []) {
+    if (!todo?.id || todo.done) continue;
+    const date = DATE.test(todo.due || '') ? todo.due : '';
+    const question = asked.get(todo.id), risk = atRisk.get(todo.id);
+    if (!date && !question && !risk) continue;
+    items.push({
+      key: `todo:${todo.id}`, source: 'todo', title: todo.title || 'Untitled task', context: question?.question || risk?.reason || tr('Todo'),
+      date, time: '', timed: false, dueAt: date ? dueAtOf(date) : Infinity, reminderMinutes: 0,
+      need: question ? 'waiting' : risk ? 'risk' : '', askedAt: question?.updated_at ?? 0,
+      open: { page: 'todo', taskId: String(todo.id) },
+    });
+  }
   for (const board of Array.isArray(boards) ? boards : []) {
     for (const column of Array.isArray(board?.columns) ? board.columns : []) {
       const columnDone = DONE_COLUMN.test(String(column?.name || '').trim());
@@ -77,18 +93,23 @@ export function collectDueItems({ boards = [], goals = [], payments = [], goalDo
   return items;
 }
 
-/** Group items into overdue, today and coming up (next 24 h for cards, 3 days otherwise). */
+/**
+ * Group items into waiting for an answer, overdue, today, at risk and coming up (next 24 h for cards, 3 days otherwise).
+ * Each item is in one group only, the first that fits.
+ */
 export function classify(items, now = Date.now()) {
   const today = workspaceDay(now);
   const soonLimit = addDays(today, 3);
-  const groups = { overdue: [], today: [], soon: [] };
+  const groups = { waiting: [], overdue: [], today: [], risk: [], soon: [] };
   for (const item of items) {
-    const overdue = item.timed ? item.dueAt < now : item.date < today;
-    if (overdue) groups.overdue.push(item);
+    const overdue = item.timed ? item.dueAt < now : item.date && item.date < today;
+    if (item.need === 'waiting') groups.waiting.push(item);
+    else if (overdue) groups.overdue.push(item);
     else if (item.date === today) groups.today.push(item);
+    else if (item.need === 'risk') groups.risk.push(item);
     else if (item.timed ? item.dueAt - now <= DAY : item.date <= soonLimit) groups.soon.push(item);
   }
-  for (const list of Object.values(groups)) list.sort((a, b) => a.dueAt - b.dueAt || a.title.localeCompare(b.title));
+  for (const list of Object.values(groups)) list.sort((a, b) => (a.dueAt === b.dueAt ? 0 : a.dueAt - b.dueAt) || a.title.localeCompare(b.title));
   return groups;
 }
 
@@ -96,11 +117,14 @@ export function classify(items, now = Date.now()) {
  * Notifications that are due now and not yet shown on this device. Timed items
  * notify within NOTIFY_WINDOW of their time; date-only items any time on their
  * due day, so opening LifeOS in the afternoon still reports today's payment.
+ * A question notifies once per question, a todo at risk once until it is rescheduled.
  */
 export function pendingNotifications(items, now, shown) {
   const pending = [];
   const today = workspaceDay(now);
   for (const item of items) {
+    const needKey = item.need === 'waiting' ? `${item.key}|${item.askedAt}|waiting` : `${item.key}|${item.date}|risk`;
+    if (item.need && !shown[needKey] && (item.need === 'risk' || now - item.askedAt <= NOTIFY_WINDOW)) pending.push({ key: needKey, item, stage: item.need });
     const stages = [{ stage: 'due', at: item.dueAt }];
     if (item.reminderMinutes) stages.push({ stage: `before-${item.reminderMinutes}`, at: item.dueAt - item.reminderMinutes * 60000 });
     for (const { stage, at } of stages) {
@@ -132,6 +156,7 @@ export async function enableNotifications() {
 export function disableNotifications() { writeLocal(NOTIFY_PREF, false); window.dispatchEvent(new Event('lifeos-due-preference')); }
 
 export function whenText(item, now) {
+  if (!item.date) return '';
   const today = workspaceDay(now);
   const day = item.date === today ? tr('Today') : item.date === addDays(today, 1) ? tr('Tomorrow') : item.date === addDays(today, -1) ? tr('Yesterday')
     : new Date(`${item.date}T12:00:00`).toLocaleDateString(window.lifeOsI18n.locale('en-US'), { month: 'short', day: 'numeric' });
