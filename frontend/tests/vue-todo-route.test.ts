@@ -227,6 +227,17 @@ describe('Now view',()=>{
     await wrapper.get('#taskList [data-toggle]').setValue(true); await flushPromises()
     expect(fetcher).toHaveBeenCalledTimes(before)
   })
+  it('suggests one thing from a neglected part of life, only after time is freed',async()=>{
+    use([task('a'),task('b')])
+    vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,json:async()=>({data:{tasks:[row('a'),row('b')],minimums:{health:{minimum:3,done:1}},suggestion:{dimensionId:'health',kind:'todo',id:'b',title:'Task b'}}})})))
+    await open()
+    expect(wrapper.find('.freed-note').exists()).toBe(false)
+    await wrapper.get('#nowList [data-toggle]').setValue(true); await flushPromises()
+    await vi.waitFor(()=>expect(wrapper.get('.freed-note').text()).toContain('is below its weekly minimum: Task b'))
+    await wrapper.get('.freed-link').trigger('click')
+    expect(wrapper.find('.freed-note').exists()).toBe(false)
+    expect((wrapper.get('#detailTitle').element as HTMLTextAreaElement).value).toBe('Task b')
+  })
   it('ignores an older answer that arrives late',async()=>{
     use([task('a'),task('b')])
     let finish=(_:unknown)=>{}

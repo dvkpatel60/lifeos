@@ -2214,5 +2214,10 @@
   "At risk": "À risque",
   "{count} waiting for you": "{count} en attente de vous",
   "{count} at risk": "{count} à risque",
-  "Your agent has a question": "Votre agent a une question"
+  "Your agent has a question": "Votre agent a une question",
+  "Weekly minimum": "Minimum hebdomadaire",
+  "{done} of {minimum} in the last 7 days.": "{done} sur {minimum} ces 7 derniers jours.",
+  "Counts finished todos and check-ins of linked habits.": "Compte les tâches terminées et les suivis des habitudes liées.",
+  "7 days": "7 jours",
+  "You freed some time. {name} is below its weekly minimum:": "Vous avez libéré du temps. {name} est sous son minimum hebdomadaire :"
 }

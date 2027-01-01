@@ -53,7 +53,15 @@ const visible = computed(() => {
   const tasks = data.value.tasks.filter(task=>inView(task,view,today.value)&&matchesQuery(task))
   return view==='done' ? tasks.sort(recentFirst) : sortTasks(tasks,view==='upcoming'?'due':data.value.sort)
 })
-const {ranked,dimensions,status:rankStatus,refresh:refreshRanking} = useTodoRanking()
+const {ranked,dimensions,suggestion,status:rankStatus,refresh:refreshRanking} = useTodoRanking()
+// Finishing something frees time; the suggestion stays until it is opened, dismissed or no longer fits.
+const freed = ref(false)
+const idea = computed(() => freed.value && suggestion.value ? {...suggestion.value, name:dimensions.value.find(item=>item.id===suggestion.value!.dimensionId)?.name ?? ''} : null)
+function openIdea() {
+  const chosen=suggestion.value; freed.value=false
+  if (chosen?.kind==='todo') selectTask(chosen.id)
+  else if (chosen) window.lifeOsSpa?.navigate('habittify')
+}
 const isNow = computed(() => data.value.view==='now')
 const now = computed(() => splitNow(visible.value,ranked.value,today.value))
 const restLabel = computed(() => {
@@ -173,6 +181,7 @@ function setDone(task:Task, done:boolean) {
     task.nextId=undefined
   }
   task.done=done; task.completedAt=done ? Date.now() : null; touch(task); edit()
+  freed.value=done
   if (done) notify(t('Task completed'),()=>{ const live=data.value.tasks.find(item=>item.id===task.id); if(live) setDone(live,false) })
 }
 function selectTask(id:string|null) { selected.value=id }
@@ -509,6 +518,7 @@ onBeforeUnmount(()=>{disposed=true;openRecord.value=null;lifetime.abort();clearT
 
         <TodoHabits v-if="active && (data.view==='today'||data.view==='all')" :day="today" :options="data.habitOptions" :query="query" :t="t" :num="num"/>
         <p v-if="isNow&&rankStatus==='failed'" class="rank-note" role="status">{{t('Ranking is unavailable. Showing the simple order.')}} <button type="button" class="ghost-btn" @click="refreshRanking">{{t('Retry')}}</button></p>
+        <p v-if="isNow&&idea" class="rank-note freed-note" role="status"><span>{{t('You freed some time. {name} is below its weekly minimum:',{name:idea.name})}} <button type="button" class="freed-link" dir="auto" @click="openIdea">{{idea.title}}</button></span><button type="button" class="ghost-btn" @click="freed=false">{{t('Dismiss')}}</button></p>
         <p v-if="isNow&&rankStatus==='loading'" class="rank-note" role="status">{{t('Ranking your tasks…')}}</p>
         <ol v-else-if="isNow" class="task-list" id="nowList" :aria-label="t('Do now')">
           <TodoTaskRow v-for="task in now.focus" :key="task.id" :task="task" :now="nowInfo.get(task.id)" :selected="selected===task.id" :list="byList(task.listId)" :today="today" :due-label="dueLabel" :t="t" :num="num" @open="force=>selectTask(force||selected!==task.id?task.id:null)" @done="done=>setDone(task,done)"/>

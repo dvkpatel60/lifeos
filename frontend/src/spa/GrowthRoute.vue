@@ -2,6 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import GrowthIcon from './GrowthIcon.vue'
 import GrowthReview from './GrowthReview.vue'
+import GrowthMinimum from './GrowthMinimum.vue'
+import { useTodoRanking } from './useTodoRanking'
 import { retainRouteDialogs } from './retained-dialogs'
 import type { Cadence, Dimension, Goal, GrowthDocument, Habits, Note, PickerItem, Plan, Review, Snapshot, Source, Stats, Translate } from './growth-types'
 import 'virtual:lifeosScoped-growth.css'
@@ -25,6 +27,7 @@ const browser = window as unknown as {
   lifeOsSpa?: { navigate(name:string, params?:Record<string,string>):void }
 }
 const {t,number,digits} = browser.lifeOsI18n
+const {minimums,status:minimumStatus,refresh:refreshMinimums} = useTodoRanking()
 const root = ref<HTMLElement>()
 const planDialog = ref<HTMLDialogElement>()
 const planInput = ref<HTMLInputElement>()
@@ -70,6 +73,7 @@ async function refresh() {
   if (!ready || !props.active || lifetime.signal.aborted || refreshing.value) return
   const id = ++refreshSequence
   refreshing.value = true
+  void refreshMinimums()
   const current = () => !lifetime.signal.aborted && refreshSequence === id
   try {
     await browser.appStorage.sync()
@@ -217,10 +221,10 @@ onBeforeUnmount(()=>{lifetime.abort();dialogs?.dispose()})
       <span class="dimension-head"><span class="dimension-icon" aria-hidden="true"><GrowthIcon :dimension="d.id" /></span><span class="dimension-name">{{ d.name }}</span></span>
       <span class="dimension-score" :class="{'is-empty':statsByDimension[d.id].goalPct===null}"><strong>{{ statsByDimension[d.id].goalPct===null?'—':number(statsByDimension[d.id].goalPct!) }}</strong><small v-if="statsByDimension[d.id].goalPct!==null">{{ t('%') }}</small><span>{{ t('SMART progress') }}</span></span>
       <span class="track" aria-hidden="true"><span :style="{width:(statsByDimension[d.id].goalPct??0)+'%'}"></span></span>
-      <span class="dimension-foot"><span>{{ t('Habits') }} <b>{{ habit?pct(statsByDimension[d.id].habitPct):'—' }}</b></span><span>{{ t('Plans') }} <b>{{ number(activePlans(d.id).length) }}</b></span></span>
+      <span class="dimension-foot"><span>{{ t('Habits') }} <b>{{ habit?pct(statsByDimension[d.id].habitPct):'—' }}</b></span><span>{{ t('Plans') }} <b>{{ number(activePlans(d.id).length) }}</b></span><span v-if="minimums[d.id]" class="dimension-minimum" :class="{'is-met':minimums[d.id].done>=minimums[d.id].minimum}">{{ t('7 days') }} <b>{{ number(minimums[d.id].done) }}/{{ number(minimums[d.id].minimum) }}</b></span></span>
     </button>
   </section>
-  <section class="detail" id="detail" aria-labelledby="dimensionTitle" :style="{'--tone':selected.color}"><header class="detail-head"><div class="detail-title"><span class="detail-icon" id="dimensionIcon" aria-hidden="true"><GrowthIcon :dimension="selected.id" /></span><div><h2 id="dimensionTitle">{{ selected.name }}</h2><p id="dimensionHint">{{ selected.hint }}</p></div></div><button id="addPlan" class="primary" :disabled="!writable" @click="openPlan()">{{ t('New long-term goal') }}</button></header><div id="plans">
+  <section class="detail" id="detail" aria-labelledby="dimensionTitle" :style="{'--tone':selected.color}"><header class="detail-head"><div class="detail-title"><span class="detail-icon" id="dimensionIcon" aria-hidden="true"><GrowthIcon :dimension="selected.id" /></span><div><h2 id="dimensionTitle">{{ selected.name }}</h2><p id="dimensionHint">{{ selected.hint }}</p></div></div><button id="addPlan" class="primary" :disabled="!writable" @click="openPlan()">{{ t('New long-term goal') }}</button></header><GrowthMinimum :dimension="selected" :minimums="minimums" :ready="minimumStatus==='ready'" :t="t" :number="number" @saved="refreshMinimums" /><div id="plans">
     <article v-for="{plan,stats} in plans" :key="plan.id" class="plan">
       <header class="plan-head"><div class="plan-title"><h3 dir="auto">{{ plan.title }}</h3><div class="plan-meta"><span :class="'pill pill-'+(plan.status||'active')">{{ capital(plan.status||'active') }}</span><span>{{ plan.targetDate?t('Target {date}',{date:prettyDate(plan.targetDate)}):t('No target date') }}</span></div></div><div class="plan-side"><div class="plan-progress"><strong>{{ pct(stats.goalPct) }}</strong><span>{{ t('SMART') }}</span></div><button type="button" class="ghost" :data-edit="plan.id" @click="openPlan(plan.id)">{{ t('Edit') }}</button></div></header>
       <p v-if="plan.why" class="plan-why" dir="auto">{{ plan.why }}</p>

@@ -321,6 +321,29 @@ function todo_floor_progress(PDO $db, StateStore $store, array $tasks, array $pl
     return $progress;
 }
 
+/**
+ * One thing to do with freed time: a todo that is ready to start, or else a habit not logged today,
+ * from the part of life furthest below its weekly minimum.
+ * @return array{dimensionId:string,kind:string,id:string,title:string}|null
+ */
+function todo_suggestion(PDO $db, StateStore $store, array $tasks, array $progress, array $ranked, string $today): ?array
+{
+    $below = array_filter($progress, static fn ($floor) => $floor['done'] < $floor['minimum']);
+    uasort($below, static fn ($a, $b) => $a['done'] / $a['minimum'] <=> $b['done'] / $b['minimum']);
+    foreach (array_keys($below) as $dimension) {
+        foreach ($ranked as $row) {
+            if ($row['dimensionId'] === $dimension && !$row['blockedBy']) return ['dimensionId' => $dimension, 'kind' => 'todo', 'id' => (string) $row['id'], 'title' => is_string($tasks[$row['id']]['title'] ?? null) ? $tasks[$row['id']]['title'] : ''];
+        }
+        $linked = [];
+        foreach (todo_records($store, 'edi_growth_v1', 'plans') as $plan) {
+            if (($plan['dimensionId'] ?? '') === $dimension && ($plan['status'] ?? '') !== 'archived') array_push($linked, ...array_map('strval', $plan['habitIds'] ?? []));
+        }
+        $open = todo_select($db, 'SELECT id, name FROM habits WHERE user_id = ? AND archived = 0 AND id NOT IN (SELECT habit_id FROM habit_logs WHERE user_id = ? AND log_date = ? AND done = 1) ORDER BY id', [life_os_user_id(), $today]);
+        foreach ($open as $habit) if (in_array((string) $habit['id'], $linked, true)) return ['dimensionId' => $dimension, 'kind' => 'habit', 'id' => (string) $habit['id'], 'title' => $habit['name']];
+    }
+    return null;
+}
+
 /** What the formula needs to know about one todo and its plan. */
 function todo_rank_input(array $task, array $plan): array
 {
@@ -344,6 +367,6 @@ function todo_ranking(PDO $db, StateStore $store, ?DateTimeImmutable $now = null
         foreach ($tasks as $id => $task) if (($task['done'] ?? false) !== true) $open[] = todo_rank_input($task, $plans[$id] ?? []);
         $ranked = array_map(static fn ($row) => $row + ['route' => $plans[$row['id']]['route'] ?? null, 'estimateMinutes' => $plans[$row['id']]['estimate_minutes'] ?? null],
             todo_rank($open, todo_blockers($db, $tasks), $below, $today));
-        return ['today' => $today, 'tasks' => $ranked, 'minimums' => $progress];
+        return ['today' => $today, 'tasks' => $ranked, 'minimums' => $progress, 'suggestion' => todo_suggestion($db, $store, $tasks, $progress, $ranked, $today)];
     });
 }
