@@ -46,7 +46,7 @@ async function login(session, username, password, redirect = '/') {
     return (await request('/state.php', { session })).data;
 }
 
-for (const path of ['state.php','users.php','credentials.php','habittify/api.php','kanban.php','finance-obligations.php','notepad-history.php','notepad-shares.php','mail.php','weather.php','attachments.php','time-logs.php','todo-plans.php','todo-handoffs.php','agent-tokens.php']) {
+for (const path of ['state.php','users.php','credentials.php','habittify/api.php','kanban.php','finance-obligations.php','notepad-history.php','notepad-shares.php','mail.php','weather.php','attachments.php','time-logs.php','todo-plans.php','todo-handoffs.php','agent-tokens.php','planner-settings.php']) {
     await request('/' + path, { want: 401 });
 }
 await request('/api/v1/health', { want: 401 });
@@ -225,6 +225,16 @@ await request('/todo-handoffs.php?id=' + idea.todo_id, {...auth, method:'POST', 
 assert.equal((await request('/todo-handoffs.php', auth)).data.data.length, 1);
 await request('/todo-handoffs.php?id=' + idea.todo_id, {...auth, method:'POST', body:{action:'take_back'}});
 assert.deepEqual((await request('/todo-handoffs.php', auth)).data.data, []);
+// Planning with the saved AI provider needs its own permission, and is off until the owner turns it on.
+await request('/planner-settings.php', {session:'owner', method:'POST', want:403, body:{enabled:false}});
+assert.equal((await request('/planner-settings.php', {...auth, method:'POST', body:{enabled:false}})).data.data.state, 'off');
+await request('/planner-settings.php', {...auth, method:'POST', want:404, body:{enabled:true, connection:1, model:'m', limit:1}});
+const plannerAgent = (await request('/agent-tokens.php', {...auth, method:'POST', want:201, body:{name:'AI planner', scopes:['todos:read','todos:agent','ai:plan']}})).data.data;
+for (const token of [agentBearer, bearer]) await request('/api/v1/todo-agent/planner', {token, want:403});
+assert.equal((await request('/api/v1/todo-agent/planner', {token:'Bearer ' + plannerAgent.token})).data.data.state, 'off');
+await request('/api/v1/todo-agent/planner/ask', {token:'Bearer ' + plannerAgent.token, method:'POST', want:409, body:{system:'s', prompt:'p'}});
+await request('/api/v1/todo-agent/planner/ask', {token:agentBearer, method:'POST', want:403, body:{system:'s', prompt:'p'}});
+await request('/planner-settings.php', {token:'Bearer ' + plannerAgent.token, want:401});
 await request('/agent-tokens.php?id=' + ownerAgent.id, {...memberAuth, method:'DELETE', want:404});
 await request('/agent-tokens.php?id=' + ownerAgent.id, {...auth, method:'DELETE'});
 await request('/api/v1/todo-agent', {token:agentBearer, want:401});

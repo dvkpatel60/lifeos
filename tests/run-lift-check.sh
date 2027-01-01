@@ -5,7 +5,7 @@
 #   tests/run-lift-check.sh                 every feature
 #   tests/run-lift-check.sh Now Calendar    only these
 #
-# Needs Docker, Google Chrome, and either Selenium for python3 or uv. Screenshots and results.json go to LIFT_OUT.
+# Needs Docker, Node 22.9 or later, Google Chrome, and either Selenium for python3 or uv. Screenshots and results.json go to LIFT_OUT.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

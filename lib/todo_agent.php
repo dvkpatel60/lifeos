@@ -14,6 +14,7 @@ const AGENT_TEXT_LIMIT = 10000;
  * GET  todo-agent                open to-dos, ranked          POST todo-agent              suggest a to-do
  * GET  todo-agent/{id}           one to-do, its plan and log  POST todo-agent/next/claim   claim the next one waiting
  * GET  todo-agent/playbooks      what to check, per discipline  POST todo-agent/playbooks   save one of them
+ * GET  todo-agent/planner        whether planning is on     POST todo-agent/planner/ask, /search   use the owner's AI
  * POST todo-agent/{id}/{action}  claim, or with the claim ID: propose, progress, ask, release, finish
  */
 function todo_agent_api(PDO $db, StateStore $store, string $method, ?string $id, string $action, array $body, ?array $agent): array
@@ -21,6 +22,11 @@ function todo_agent_api(PDO $db, StateStore $store, string $method, ?string $id,
     $scope = $method === 'GET' ? 'todos:read' : 'todos:agent';
     if ($agent !== null && !in_array($scope, $agent['scopes'], true)) throw new ApiException(403, 'scope_required', "This agent needs the $scope permission.");
     $name = $agent['name'] ?? 'API';
+
+    if ($id === 'planner') {
+        require_once __DIR__ . '/planner_ai.php';
+        return [planner_api($db, $method, $action, $body, $agent), 200];
+    }
 
     if ($id === null) {
         api_method(['GET', 'POST'], $method);

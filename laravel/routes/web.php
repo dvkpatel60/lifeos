@@ -17,6 +17,7 @@ use LifeOS\Http\Controllers\NotepadHistoryController;
 use LifeOS\Http\Controllers\NotepadSharesController;
 use LifeOS\Http\Controllers\SharedNoteController;
 use LifeOS\Http\Controllers\ObligationsController;
+use LifeOS\Http\Controllers\PlannerSettingsController;
 use LifeOS\Http\Controllers\StateController;
 use LifeOS\Http\Controllers\TimeLogsController;
 use LifeOS\Http\Controllers\TodoHandoffsController;
@@ -42,6 +43,7 @@ Route::middleware(BrowserAccount::class)->group(function (): void {
     Route::post('/time-logs.php/{action}', TimeLogsController::class)->whereIn('action', ['start', 'switch', 'stop']);
     Route::match(['PATCH', 'DELETE'], '/time-logs.php/{entry}', TimeLogsController::class)->whereUuid('entry');
     Route::any('/agent-tokens.php', AgentTokensController::class);
+    Route::any('/planner-settings.php', PlannerSettingsController::class);
     Route::any('/attachments.php', AttachmentsController::class);
     Route::any('/credentials.php', CredentialsController::class);
     Route::any('/finance-obligations.php', ObligationsController::class);

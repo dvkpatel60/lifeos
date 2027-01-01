@@ -11,6 +11,8 @@ require_once __DIR__ . '/user_context.php';
  */
 const AGENT_TOKEN_PREFIX = 'lifeos_agent_';
 const AGENT_SCOPES = ['todos:read', 'todos:agent'];
+/** Spends from the owner's AI provider within the limit of planner_ai.php, so it is only given when asked for. */
+const AGENT_AI_SCOPE = 'ai:plan';
 const AGENT_TOKEN_LIMIT = 20;
 const AGENT_DAY = 86400000;
 
@@ -36,8 +38,9 @@ function agent_token_create(PDO $db, array $body, ?int $now = null): array
     $now ??= api_now();
     $name = api_text($body['name'] ?? null, 'name', 100, true);
     $scopes = $body['scopes'] ?? AGENT_SCOPES;
-    if (!is_array($scopes) || !$scopes || array_filter($scopes, static fn ($scope) => !in_array($scope, AGENT_SCOPES, true))) {
-        throw new ApiException(422, 'validation_error', 'scopes must be a list of: ' . implode(', ', AGENT_SCOPES) . '.');
+    $known = [...AGENT_SCOPES, AGENT_AI_SCOPE];
+    if (!is_array($scopes) || !$scopes || array_filter($scopes, static fn ($scope) => !in_array($scope, $known, true))) {
+        throw new ApiException(422, 'validation_error', 'scopes must be a list of: ' . implode(', ', $known) . '.');
     }
     $days = $body['expires_in_days'] ?? 90;
     if (!is_int($days) || $days < 1 || $days > 365) throw new ApiException(422, 'validation_error', 'expires_in_days must be a whole number from 1 to 365.');
@@ -46,7 +49,7 @@ function agent_token_create(PDO $db, array $body, ?int $now = null): array
     if ((int) $active->fetchColumn() >= AGENT_TOKEN_LIMIT) throw new ApiException(409, 'too_many_tokens', 'Revoke an agent before adding another.');
 
     $token = AGENT_TOKEN_PREFIX . bin2hex(random_bytes(32));
-    $row = ['id' => api_uuid(), 'name' => $name, 'scopes' => implode(' ', array_intersect(AGENT_SCOPES, $scopes)),
+    $row = ['id' => api_uuid(), 'name' => $name, 'scopes' => implode(' ', array_intersect($known, $scopes)),
         'created_at' => $now, 'expires_at' => $now + $days * AGENT_DAY, 'last_used_at' => null, 'revoked_at' => null];
     // The token is 256 random bits, so a plain hash cannot be reversed by guessing.
     $db->prepare('INSERT INTO agent_tokens (id, user_id, name, token_hash, scopes, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)')

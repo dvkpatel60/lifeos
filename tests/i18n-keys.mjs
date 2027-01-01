@@ -18,6 +18,9 @@ export const EXTRA_KEYS = [
   'Waiting for your answer', '{count} waiting for you', '{count} overdue', '{count} due today', '{count} at risk',
   'Save conflict. Your edits are still here.', 'Save failed. Select to retry.',
   'Progress', 'Question', 'Your answer', 'Report', 'Stopped', 'Agents', 'Token copied.', 'Setup copied.',
+  'Planner', 'Planning is off.', 'Planning is on.', 'The chosen AI provider was removed. Choose another one.', 'Paused: there is too little left this month for another plan.',
+  'Could not load the planner settings.', 'Could not save the planner settings.', 'Can plan with your AI', 'Can read and work', 'Can only read',
+  'This model has no fixed price. Choose another model.', 'OpenRouter does not list this model. Choose one from the list.',
   'Yearly', 'weeks', 'months', 'years', 'Recorded', 'Undid', 'Restored', 'Deleted',
   // App names used for the page title and mobile header.
   'Overview', 'Growth', 'Focus', 'Finance', 'Habittify', 'Kanban', 'Calendar', 'Goals', 'Notes', 'Notepad', 'Settings',

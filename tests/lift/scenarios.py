@@ -6,7 +6,7 @@ by-hand side follows from where the app keeps things, so read it as an estimate.
 
 from datetime import date, timedelta
 
-from harness import Agent
+from harness import Agent, run_planner
 
 TODOS, BOARDS, GOALS, NOTES = "edi_todos_v1", "kanban_boards_v1", "edi_goals_v1", "edi_notepad_v1"
 
@@ -237,6 +237,54 @@ def chat(app):
     manual = app.measure(by_hand)
     check()
     return [measured("actions", manual.actions, helped.actions), measured("characters typed", manual.typed, helped.typed)]
+
+
+def planner(app):
+    """Connect the planner with the saved AI provider, get a plan from it, and let the monthly limit stop it."""
+    app.call("/finance-analysis.php", "POST", {"action": "save", "provider": "openai_compatible", "key": "", "model": "played", "baseUrl": "http://localhost:11434/v1"})
+    seed_todos(app, [task("tax", "File the tax return", day(app, 2))])
+
+    def connect():
+        app.fresh("settings")
+        app.type("#agentName", "Planner")
+        app.choose("#agentAccess", "Plan with your AI (for the planner)")
+        app.click("#agents form button[type=submit]")
+        app.type("#plannerLimit", "2")
+        app.type("#plannerPriceInput", "1")
+        app.type("#plannerPriceOutput", "4")
+        app.click("#planner button[type=submit]")
+        app.find("#planner .state", "Planning is on.")
+
+    def ask_for_plan():
+        app.fresh("todo")
+        app.click(".task", "File the tax return")
+        app.click(".handoff button", "Ask for a plan")
+        app.find(".handoff-status")
+
+    setup = app.measure(connect)
+    token = app.find("#agentToken").get_attribute("value")
+    app.shot("planner-settings")
+    holds("idle" in run_planner(app, token), "The planner should have nothing to do yet")
+    helped = app.measure(ask_for_plan)
+    log = run_planner(app, token)
+    holds("planned" in log, "The planner said: " + log[-300:])
+    app.fresh("todo")
+    app.click(".task", "File the tax return")
+    app.click(".plan button", "Accept plan")
+    app.until(lambda: len(todo(app, "File the tax return")["subtasks"]) == 3, "the steps to be saved")
+    app.shot("planner-plan")
+
+    # Four answers of 1,000 and 500 tokens, at 1 and 4 dollars per million.
+    settings = app.call("/planner-settings.php")["data"]
+    expect([settings["state"], round(settings["spent"], 6)], ["ready", 0.012], "what the plan cost")
+    app.call("/planner-settings.php", "POST", {"enabled": True, **{key: settings[key] for key in ("connection", "model", "price_input", "price_output")}, "limit": 0.01})
+    holds("limit" in run_planner(app, token), "The monthly limit did not stop the planner")
+    app.fresh("settings")
+    app.find("#planner .state", "Paused")
+    app.click("#planner button", "Turn off")
+    app.find("#planner .state", "Planning is off.")
+    holds("Planning is off" in run_planner(app, token), "Turning planning off did not stop the planner")
+    return [cost("actions to set up once", setup.actions), cost("actions to ask for a plan", helped.actions)]
 
 
 def revisions(app):
@@ -489,7 +537,7 @@ def undo(app):
 
 
 SCENARIOS = {
-    "Now": now_view, "Plan": plan_panel, "Agents": hand_off, "Chat": chat, "Alerts": alerts, "Calendar": calendar, "Overview": overview,
+    "Now": now_view, "Plan": plan_panel, "Agents": hand_off, "Chat": chat, "Planner": planner, "Alerts": alerts, "Calendar": calendar, "Overview": overview,
     "Finance": finance, "Goals and habits": goals_and_habits, "Kanban": kanban, "Notepad": notepad, "Growth review": growth,
     "Time log": time_log, "Undo": undo,
 }

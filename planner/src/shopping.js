@@ -1,4 +1,4 @@
-import { list, text, whole } from './schema.js'
+import { flat, list, text, whole } from './schema.js'
 
 const RESULT_CHARS = 4000
 const MAX_OFFERS = 5
@@ -33,7 +33,6 @@ function amounts(value) {
     return Number(/[.,]\d{1,2}$/.test(clean) ? clean.slice(0, clean.search(/[.,]\d{1,2}$/)).replace(/[.,]/g, '') + '.' + clean.match(/\d{1,2}$/)[0] : clean.replace(/[.,]/g, ''))
   })
 }
-const flat = value => value.replace(/\s+/g, ' ').trim().toLowerCase()
 
 /** Accepts an offer only when its numbers stand in the quoted text, and the quote in the result. */
 export const validOffers = results => value => list(value.offers, 'offers', 0, MAX_OFFERS).map(offer => {
@@ -72,13 +71,13 @@ export function rankOffers(offers, hourValue) {
 }
 
 /** Live prices from a few chosen stores. The search engine only sees the product phrase, never the todo. */
-export async function researchShopping({ ask, search, model, phrase, todo, shopping, now = Date.now() }) {
+export async function researchShopping({ ask, phrase, todo, shopping, now = Date.now() }) {
   const seen = new Set()
-  const results = (await search(model, `${phrase} price ${shopping.region}`, shopping.stores.map(store => store.domain)))
+  const results = (await ask.search(`${phrase} price ${shopping.region}`, shopping.stores.map(store => store.domain)))
     .map(item => ({ ...item, store: storeOf(item.url, shopping.stores) }))
     .filter(item => item.store && item.text && !seen.has(item.url) && seen.add(item.url))
     .map((item, index) => ({ id: index + 1, url: item.url, title: item.title.slice(0, 200), text: item.text.slice(0, RESULT_CHARS), store: item.store }))
-  const found = results.length ? await ask(model, EXTRACT, { todo, wanted: phrase, currency: shopping.currency, results: results.map(({ id, title, text: content, store }) => ({ id, store: store.name, title, text: content })) }, validOffers(results)) : []
+  const found = results.length ? await ask(EXTRACT, { todo, wanted: phrase, currency: shopping.currency, results: results.map(({ id, title, text: content, store }) => ({ id, store: store.name, title, text: content })) }, validOffers(results)) : []
   const offers = rankOffers(found, shopping.hour_value ?? 0)
   return { offers, report: shoppingReport(offers, shopping, now), sources: offers.map(offer => ({ url: offer.url, title: `${offer.store}: ${offer.product}`.slice(0, 200), claim: offerLine(offer, shopping), checked_at: now })) }
 }

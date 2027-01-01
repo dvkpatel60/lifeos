@@ -19,18 +19,18 @@ const validScores = value => {
 }
 
 /** Plans one test todo with and without the brief, then has both scored without saying which is which. */
-export async function compare({ ask, models, task, today, briefFirst = Math.random() < 0.5 }) {
+export async function compare({ ask, task, today, briefFirst = Math.random() < 0.5 }) {
   // Both plans start from the same triage, so that only the brief differs.
   let triage
-  const shared = async (model, system, input, validate) => model === models.triage && 'known_disciplines' in input ? triage ??= await ask(model, system, input, validate) : ask(model, system, input, validate)
+  const shared = async (system, input, validate) => 'known_disciplines' in input ? triage ??= await ask(system, input, validate) : ask(system, input, validate)
   const detail = { todo: { title: task.title, notes: task.notes, due: '', subtasks: [] }, plan: {}, activity: [] }
-  const make = useBrief => planTodo({ ask: shared, models: { ...models, triage: models.triage }, detail, today, useBrief, mayAsk: false })
+  const make = useBrief => planTodo({ ask: shared, detail, today, useBrief, mayAsk: false })
   const withBrief = await make(true)
   if (!withBrief.proposal.steps) return { title: task.title, dimension: task.dimension, skipped: 'needs no plan' }
   const without = await make(false)
   const shown = ({ proposal, report }) => ({ report, steps: proposal.steps })
   const [a, b] = briefFirst ? [withBrief, without] : [without, withBrief]
-  const scores = await ask(models.judge, JUDGE, { todo: { title: task.title, notes: task.notes }, a: shown(a), b: shown(b) }, validScores)
+  const scores = await ask(JUDGE, { todo: { title: task.title, notes: task.notes }, a: shown(a), b: shown(b) }, validScores)
   return { title: task.title, dimension: task.dimension, reason: scores.reason, with: { ...shown(withBrief), scores: briefFirst ? scores.a : scores.b }, without: { ...shown(without), scores: briefFirst ? scores.b : scores.a } }
 }
 
