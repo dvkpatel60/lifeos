@@ -23,9 +23,7 @@ export async function mountSpa(): Promise<void> {
   router.onError((error) => {
     if (!window.lifeOsSpa) return
     console.error('Route load failed', error)
-    window.alert(document.documentElement.lang.startsWith('fa')
-      ? 'صفحه بارگذاری نشد. دوباره تلاش کنید.'
-      : 'Page could not load. Please try again.')
+    window.alert('Page could not load. Please try again.')
   })
   router.beforeResolve(async ({name}) => {
     if (isRoute(name)) await registry.load(name)

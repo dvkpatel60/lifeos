@@ -50,10 +50,7 @@ export const EXTRA_KEYS = [
   // Goals priorities and SMART wizard steps.
   'low', 'medium', 'high', 'low priority', 'medium priority', 'high priority',
   'Specific', 'Measurable', 'Achievable', 'Relevant', 'Time-bound',
-  // Currency names and the two units with local names.
-  'Toman', 'Rial',
-  // Habittify's Jalali months and short weekdays; Notes colors.
-  'Farvardin', 'Ordibehesht', 'Khordad', 'Tir', 'Mordad', 'Shahrivar', 'Mehr', 'Aban', 'Azar', 'Dey', 'Bahman', 'Esfand',
+  // Habittify's months and short weekdays; Notes colors.
   'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December',
   'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat',
   'yellow', 'pink', 'blue', 'green', 'lavender', 'peach',

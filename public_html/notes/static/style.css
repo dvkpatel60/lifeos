@@ -19,7 +19,7 @@
   --ink: #27251f;
   --board-ink: #f2efe6;
   --ink-soft: rgba(39, 37, 31, 0.62);
-  --font-hand: var(--font-sans, "Manrope", "Vazirmatn", system-ui, sans-serif);
+  --font-hand: var(--font-sans, "Manrope", system-ui, sans-serif);
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
   /* Note papers: soft pastels that read well on both themes. */
   --paper-yellow: #fdf0a3;
@@ -83,7 +83,7 @@ button svg, .search-field svg, .empty-icon svg { width: 16px; height: 16px; flex
 }
 .eyebrow { display: block; color: var(--accent); font-size: 12px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; }
 .title-line { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
-.toolbar-left h1 { margin: 0; font: 700 clamp(30px, 4vw, 42px)/1 Manrope, "Vazirmatn", system-ui, sans-serif; letter-spacing: -.02em; }
+.toolbar-left h1 { margin: 0; font: 700 clamp(30px, 4vw, 42px)/1 Manrope, system-ui, sans-serif; letter-spacing: -.02em; }
 .count-pill { padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-tertiary); font-size: 12px; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .toolbar-hint { margin: 10px 0 0; color: var(--text-tertiary); font-size: 12.5px; }
 

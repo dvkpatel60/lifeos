@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 
+require_once __DIR__.'/finance.php';
 require_once __DIR__.'/api_router.php';
 require_once __DIR__.'/obligations.php';
 
@@ -71,7 +72,7 @@ function workspace_chat_query(StateStore $store, PDO $db, array $queries): array
             'next_offset'=>$matched > $offset + count($rows) ? $offset + count($rows) : null,
             'matched_at_least'=>$matched];
     }
-    return ['today'=>api_today(), 'currency'=>$store->raw('edi_currency_v1') ?: 'IRT',
+    return ['today'=>api_today(), 'currency'=>$store->raw('edi_currency_v1') ?: LIFE_OS_CURRENCY,
         'date_preferences'=>life_os_effective_dates(), 'sources'=>$results];
 }
 

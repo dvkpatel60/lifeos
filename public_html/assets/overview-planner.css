@@ -78,7 +78,6 @@
 .plan-range-controls{flex:none}
 .plan-range-controls .plan-button{min-height:35px}
 .plan-arrow{padding:0 6px;min-width:35px}
-[dir=rtl] .plan-arrow svg{scale:-1 1}
 .plan-days{display:grid;grid-template-columns:58px repeat(3,minmax(0,1fr));min-height:0;flex:1}
 .plan-day,.plan-time-rail{min-width:0;display:flex;flex-direction:column}
 .plan-day{border-inline-start:1px solid var(--plan-outline)}

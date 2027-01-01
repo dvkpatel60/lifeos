@@ -35,6 +35,6 @@ export function overviewEntries({ tasks, boards, goals, payments, goalDone, curr
 }
 
 export function plannerMatches(item, query) {
-  const fold = value => String(value ?? '').normalize('NFKC').toLocaleLowerCase().replace(/ي/g, 'ی').replace(/ك/g, 'ک');
+  const fold = value => String(value ?? '').normalize('NFKC').toLocaleLowerCase();
   return !query || fold([item.title, item.context, item.notes].join(' ')).includes(fold(query.trim()));
 }

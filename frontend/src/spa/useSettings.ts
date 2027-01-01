@@ -7,7 +7,7 @@ type Mail = { connected: boolean; imap: { host: string; user: string; hasPasswor
 type Revision = { csrf: string; revision: string | number }
 type Config = {
   lifeOsI18n: { t: (s: string, args?: Record<string, string>) => string; number: (n: number) => string; date: (d: Date, opts: Intl.DateTimeFormatOptions) => string; KEY: string; lang: () => string; languages: { code: string; name: string }[]; apply?: (el: HTMLElement) => void }
-  lifeOsDates: { timezoneKey: string; calendarKey: string; defaultTimezone: () => string; timezone: () => string }
+  lifeOsDates: { timezoneKey: string; defaultTimezone: () => string; timezone: () => string }
   lifeOsCurrency: { KEY: string; list: { code: string; name: string; unit: string }[]; current: () => { code: string } }
   appStorage: { getItem: (key: string) => string | null; setItem: (key: string, value: string) => void; flush: () => Promise<void>; mutateItem: (key: string, mutate: (base: Revision) => Promise<{ value: string; revision: string | number }>) => Promise<void> }
 }
@@ -21,8 +21,8 @@ export function useSettings(root: Ref<HTMLElement | undefined>, dialog: Ref<HTML
   const view = ref('preferences')
   const sections = [['preferences', 'Preferences'], ['workspace-ai', 'AI settings'], ['email', 'Email'], ['account', 'My account'], ['people', 'Accounts'], ['about', 'About LifeOS']]
   const theme = ref(document.documentElement.dataset.theme || 'dark')
-  const preferences = reactive({ ready: false, language: i18n.lang(), currency: '', timezone: '', timezoneDefault: '', timezoneInUse: '', calendar: 'gregorian', location: '' })
-  const waiting = reactive({ language: false, currency: false, timezone: false, calendar: false, theme: false, location: false })
+  const preferences = reactive({ ready: false, language: i18n.lang(), currency: '', timezone: '', timezoneDefault: '', timezoneInUse: '', location: '' })
+  const waiting = reactive({ language: false, currency: false, timezone: false, theme: false, location: false })
   const timezones = [...new Set(['UTC', ...(Intl.supportedValuesOf?.('timeZone') ?? [])])]
   const currencies = computed(() => {
     const values = currencyService.list.map(item => [item.code, t(item.name) + ' (' + t(item.unit) + ')'])
@@ -79,7 +79,6 @@ export function useSettings(root: Ref<HTMLElement | undefined>, dialog: Ref<HTML
     preferences.location = place ? place.latitude + ', ' + place.longitude : ''
     preferences.timezoneDefault = dates.defaultTimezone()
     preferences.timezoneInUse = dates.timezone()
-    if (!waiting.calendar) preferences.calendar = appStorage.getItem(dates.calendarKey) === 'jalali' ? 'jalali' : 'gregorian'
   }
 
   async function writePref(key: string, value: string, fallback: string) {
@@ -90,7 +89,7 @@ export function useSettings(root: Ref<HTMLElement | undefined>, dialog: Ref<HTML
       return { value, revision: data.revision }
     })
   }
-  async function savePreference(key: 'language' | 'currency' | 'calendar' | 'timezone', event: Event) {
+  async function savePreference(key: 'language' | 'currency' | 'timezone', event: Event) {
     const raw = (event.currentTarget as HTMLInputElement).value
     if (waiting[key]) return
     preferences[key] = raw
@@ -108,10 +107,10 @@ export function useSettings(root: Ref<HTMLElement | undefined>, dialog: Ref<HTML
         await appStorage.flush()
         status('preference', 'Display currency saved.', 'success')
       } else {
-        const value = key === 'timezone' ? raw.trim() || 'system' : raw
-        if (key === 'timezone' && value !== 'system') new Intl.DateTimeFormat('en', { timeZone: value })
-        await writePref(key === 'timezone' ? dates.timezoneKey : dates.calendarKey, value, 'Unable to save date preferences.')
-        status('preference', key === 'timezone' ? 'Timezone saved.' : 'Calendar saved.', 'success')
+        const value = raw.trim() || 'system'
+        if (value !== 'system') new Intl.DateTimeFormat('en', { timeZone: value })
+        await writePref(dates.timezoneKey, value, 'Unable to save date preferences.')
+        status('preference', 'Timezone saved.', 'success')
       }
     } catch (error) {
       status('preference', error instanceof RangeError ? 'Enter an IANA timezone, like America/New_York.' : errorMessage(error), 'error')
@@ -119,7 +118,7 @@ export function useSettings(root: Ref<HTMLElement | undefined>, dialog: Ref<HTML
       if (key === 'currency') preferences.currency = currencyService.current().code
     } finally {
       waiting[key] = false
-      if (key === 'timezone' || key === 'calendar') syncDates()
+      if (key === 'timezone') syncDates()
     }
   }
 

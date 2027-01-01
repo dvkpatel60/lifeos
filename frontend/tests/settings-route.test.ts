@@ -34,9 +34,9 @@ async function mounting(role = 'admin') {
   vi.stubGlobal('lifeOsSpa', { canReloadForLanguage })
   vi.stubGlobal('appStorageReady', Promise.resolve())
   vi.stubGlobal('appStorage', { getItem: (key: string) => storage.get(key), setItem: (key: string, value: string) => storage.set(key, value), flush: async () => {}, mutateItem: put })
-  vi.stubGlobal('lifeOsI18n', { KEY: 'locale', t: (s: string, args: Record<string,string> = {}) => s.replace(/\{(.*?)\}/g, (text, key) => args[key] ?? text), lang: () => 'en', number: String, date: () => 'Jan 1', languages: [{ code: 'en', name: 'English' }, { code: 'fa', name: 'فارسی' }] })
-  vi.stubGlobal('lifeOsDates', { timezoneKey: 'timezone', calendarKey: 'calendar', defaultTimezone: () => 'UTC', timezone: () => 'UTC' })
-  vi.stubGlobal('lifeOsCurrency', { KEY: 'currency', list: [{ code: 'IRR', name: 'Toman', unit: 'Toman' }], current: () => ({ code: 'IRR' }) })
+  vi.stubGlobal('lifeOsI18n', { KEY: 'locale', t: (s: string, args: Record<string,string> = {}) => s.replace(/\{(.*?)\}/g, (text, key) => args[key] ?? text), lang: () => 'en', number: String, date: () => 'Jan 1', languages: [{ code: 'en', name: 'English' }, { code: 'fr', name: 'Français' }] })
+  vi.stubGlobal('lifeOsDates', { timezoneKey: 'timezone', defaultTimezone: () => 'UTC', timezone: () => 'UTC' })
+  vi.stubGlobal('lifeOsCurrency', { KEY: 'currency', list: [{ code: 'CAD', name: 'Canadian dollar', unit: 'CAD' }], current: () => ({ code: 'CAD' }) })
   const response = (data: unknown) => new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } })
   const mail = { connected: true, imap: { host: 'mock.invalid', user: 'fixture@mock.invalid', hasPassword: true } }
   const request = vi.fn(async (path: string, opts?: RequestInit) => {
@@ -86,7 +86,7 @@ it('hides account management for members, guards language switches, and clears s
   change('currentPassword', 'fixture-password')
   change('imapPassword', 'mail-fixture-password')
   await nextTick()
-  change('language', 'fa')
+  change('language', 'fr')
   await vi.waitFor(() => expect(get('preferenceMessage').textContent).toMatch(/open edits/))
   expect(canReloadForLanguage).toHaveBeenCalled()
   expect(put).not.toHaveBeenCalled()
@@ -96,9 +96,9 @@ it('hides account management for members, guards language switches, and clears s
   expect(get<HTMLInputElement>('imapPassword').value).toBe('')
   active.value = true
   await settle()
-  change('language', 'fa')
-  await vi.waitFor(() => expect(storage.get('locale')).toBe('fa'))
-  expect(request).toHaveBeenCalledWith('/state.php', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ key: 'locale', value: 'fa', revision: 3 }) }))
+  change('language', 'fr')
+  await vi.waitFor(() => expect(storage.get('locale')).toBe('fr'))
+  expect(request).toHaveBeenCalledWith('/state.php', expect.objectContaining({ method: 'PUT', body: JSON.stringify({ key: 'locale', value: 'fr', revision: 3 }) }))
 })
 
 

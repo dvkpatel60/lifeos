@@ -29,7 +29,7 @@ test('collects open dated cards, goals and payments only', () => {
       { id: 'p4', title: 'Loan back', date: '2026-10-23', direction: 'credit', status: 'pending', amount: 200 },
     ],
     goalDone: goal => goal.id === 'g3',
-    currency: 'Toman',
+    currency: 'CAD',
   });
   assert.deepEqual(items.map(item => item.key), ['card:b1:k1', 'goal:g1', 'payment:p1', 'payment:p4']);
   const card = items[0];
@@ -37,7 +37,7 @@ test('collects open dated cards, goals and payments only', () => {
   assert.equal(card.dueAt, at('2026-10-20', '15:00'));
   assert.deepEqual(card.open, { page: 'kanban', boardId: 'b1', cardId: 'k1' });
   assert.equal(items[2].title, 'Pay · Rent');
-  assert.equal(items[2].context, '1,500,000 Toman');
+  assert.equal(items[2].context, '1,500,000 CAD');
   assert.equal(items[3].title, 'Receive · Loan back');
 });
 

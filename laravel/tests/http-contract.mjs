@@ -72,7 +72,7 @@ assert.equal(new URL(bookmark.response.headers.get('location'), base).hash, '#/k
 for (const removed of ['config.php', 'server.php', 'auth.php', 'api_auth.php', 'api.php']) {
     await request('/' + removed, { ...auth, want:404 });
 }
-await request('/assets/i18n/fa.json', auth);
+await request('/assets/i18n/fa.json', {...auth,want:404});
 const french = await request('/assets/i18n/fr.json', auth);
 assert.match(french.response.headers.get('content-type'), /application\/json/i);
 await request('/assets/i18n/de.json', {...auth,want:404});
@@ -105,17 +105,15 @@ if (process.env.LIFEOS_TEST_VUE_ASSETS === '1') {
 }
 const dashboard = async () => (await request('/api/v1/dashboard', {token:bearer})).data.data;
 const workspaceDay = timezone => new Intl.DateTimeFormat('en-CA', {timeZone:timezone, year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
-assert.deepEqual((( { timezone, calendar, today }) => ({ timezone, calendar, today }))(await dashboard()), {
-    timezone:'America/New_York', calendar:'gregorian', today:workspaceDay('America/New_York')
+assert.deepEqual((( { timezone, today }) => ({ timezone, today }))(await dashboard()), {
+    timezone:'America/New_York', today:workspaceDay('America/New_York')
 });
 const saveDate = (key, value, revision = null, want = 200) =>
     request('/state.php', {...auth, method:'PUT', body:{key,value,revision}, want});
 await saveDate('edi_timezone_v1', '+03:30', null, 422);
-await saveDate('edi_calendar_v1', 'invalid', null, 422);
 await saveDate('edi_timezone_v1', 'Pacific/Kiritimati');
 await saveDate('edi_location_v1', '{"latitude":91,"longitude":0}', null, 422);
 await saveDate('edi_location_v1', 'Ottawa', null, 422);
-await saveDate('edi_calendar_v1', 'jalali');
 const defaultBudgetKey = 'daramd_budget_defaults_v1';
 const validBudgetTemplate = JSON.stringify({GBP:[{id:'food',label:'Food',target:100}]});
 await saveDate(defaultBudgetKey, JSON.stringify({GBP:[{id:'food',label:'Food',target:-1}]}), null, 422);
@@ -124,12 +122,10 @@ await saveDate(defaultBudgetKey, validBudgetTemplate, null, 409);
 
 const changedDates = await dashboard();
 assert.equal(changedDates.timezone, 'Pacific/Kiritimati');
-assert.equal(changedDates.calendar, 'jalali');
 assert.equal(changedDates.today, workspaceDay('Pacific/Kiritimati'));
 const anotherSession = await login('parallel', owner, secret);
 assert.equal(anotherSession.default_timezone, 'America/New_York');
 assert.equal(anotherSession.data.edi_timezone_v1, 'Pacific/Kiritimati');
-assert.equal(anotherSession.data.edi_calendar_v1, 'jalali');
 assert.equal(anotherSession.data[defaultBudgetKey], validBudgetTemplate);
 await request('/state.php', {session:'parallel', csrf:anotherSession.csrf, method:'PUT', want:422,
     body:{key:'edi_timezone_v1', value:'invalid', revision:anotherSession.revisions.edi_timezone_v1}});
@@ -314,15 +310,15 @@ await aiAction({action:'remove',id:routerId},{...memberAi,want:404});
 assert.equal((await aiAction({action:'use',id:routerId})).data.model,'test/chat');
 assert.equal((await aiAction({action:'remove',id:added.connections[1].id})).data.connections.length,1);
 const originalTodos = (await request('/state.php',auth)).data;
-const todoProposal = (await chat('message',{message:'ثبت تسک: تماس با علی'})).data.proposal;
+const todoProposal = (await chat('message',{message:'Add task: Call Zoë'})).data.proposal;
 assert.equal(todoProposal.key,'edi_todos_v1');
-assert.match(todoProposal.label,/تماس با علی/);
+assert.match(todoProposal.label,/Call Zoë/);
 assert.equal((await request('/state.php',auth)).data.data.edi_todos_v1,originalTodos.data.edi_todos_v1);
 await chat('apply',{id:todoProposal.id,revision:null},{session:'other',csrf:second.csrf,want:409});
 const todo = (await chat('apply',{id:todoProposal.id,revision:originalTodos.revisions.edi_todos_v1 ?? null})).data.changed;
-assert.equal(JSON.parse(todo.value).tasks.at(-1).title,'تماس با علی');
+assert.equal(JSON.parse(todo.value).tasks.at(-1).title,'Call Zoë');
 await chat('apply',{id:todoProposal.id,revision:todo.revision},{want:409});
-assert.match((await chat('message',{message:'Show my tasks'})).data.reply,/تماس با علی/);
+assert.match((await chat('message',{message:'Show my tasks'})).data.reply,/Call Zoë/);
 const cancelled = (await chat('message',{message:'Add task: Never create me'})).data.proposal;
 await chat('cancel',{id:cancelled.id});
 await chat('apply',{id:cancelled.id,revision:todo.revision},{want:409});
@@ -331,13 +327,13 @@ await request('/state.php',{...auth,method:'PUT',body:{key:todo.key,revision:tod
     value:JSON.stringify({...JSON.parse(todo.value),sort:'created'})}});
 await chat('apply',{id:stale.id,revision:todo.revision},{want:409});
 const chatGoal = (await request('/api/v1/goals',{token:bearer,method:'POST',want:201,
-    body:{title:'مطالعهٔ آزمایشی',progressSource:'measure',measures:[{metric:'صفحات',target:50,current:0}]}})).data.data;
+    body:{title:'Étude pilote',progressSource:'measure',measures:[{metric:'Pages',target:50,current:0}]}})).data.data;
 const goalsBefore = (await request('/state.php',auth)).data;
-const goalProposal = (await chat('message',{message:'پیشرفت هدف مطالعهٔ آزمایشی رو به ۳۰ درصد برسون'})).data.proposal;
+const goalProposal = (await chat('message',{message:'Move Étude pilote to 30 percent'})).data.proposal;
 assert.equal(goalProposal.key,'edi_goals_v1');
 const goalResult = (await chat('apply',{id:goalProposal.id,revision:goalsBefore.revisions.edi_goals_v1})).data.changed;
 assert.equal(JSON.parse(goalResult.value).goals.find(goal=>goal.id===chatGoal.id).measures[0].current,15);
-assert.match((await chat('message',{message:'Show my goals'})).data.reply,/مطالعهٔ آزمایشی — 30%/);
+assert.match((await chat('message',{message:'Show my goals'})).data.reply,/Étude pilote — 30%/);
 assert.equal((await chat('message',{message:'Delete every goal'})).data.proposal,undefined);
 const applyChatProposal = async (message) => {
     const before = (await request('/state.php',auth)).data;
@@ -372,7 +368,6 @@ assert.equal((await aiSettings('returning')).model,'');
 assert.equal((await aiSettings('other')).model,'test/chat');
 assert.equal(second.data.edi_notes_v1, undefined);
 assert.equal(second.data.edi_timezone_v1, undefined);
-assert.equal(second.data.edi_calendar_v1, undefined);
 assert.equal(second.data[defaultBudgetKey], undefined);
 await request('/api/v1/notes', {session:'other', want:401});
 

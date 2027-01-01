@@ -3,14 +3,13 @@
 // this wraps window.appStorageReady so apps that await it render translated.
 (() => {
   const KEY = 'edi_language_v1';
-  // Per-device hint so the first paint already has the right direction.
+  // Per-device hint so the first paint already has the right language.
   const HINT = 'lifeos-language';
   const VERSION = 'french-locale-2';
   // Only list translations that this build actually ships.
   const LANGUAGES = [
     { code: 'en', name: 'English', dir: 'ltr', locale: null },
     { code: 'fr', name: 'Français', dir: 'ltr', locale: 'fr-FR' },
-    { code: 'fa', name: 'فارسی', dir: 'rtl', locale: 'fa-IR-u-ca-gregory' },
   ];
   const find = code => LANGUAGES.find(language => language.code === code) || LANGUAGES[0];
   const root = document.documentElement;
@@ -35,12 +34,8 @@
   const locale = (english = 'en-US') => current.locale || english;
   const number = (value, options, english) => new Intl.NumberFormat(locale(english), options).format(value);
   const date = (value, options, english) => new Intl.DateTimeFormat(locale(english), options).format(value);
-  // Replace Latin digits in already-built strings such as "25:00".
-  const digits = text => {
-    if (current.dir !== 'rtl') return String(text);
-    const zero = current.code === 'fa' ? 0x06F0 : current.code === 'ar' ? 0x0660 : 0x0030;
-    return String(text).replace(/[0-9]/g, digit => String.fromCharCode(zero + Number(digit)));
-  };
+  // Every shipped language uses Latin digits, so built strings such as "25:00" stay as they are.
+  const digits = String;
 
   const SKIP = 'script,style,textarea,code,pre,[contenteditable],[data-i18n-skip]';
   const ATTRIBUTES = ['placeholder', 'title', 'aria-label', 'alt'];
@@ -77,18 +72,6 @@
     return template.innerHTML;
   }
 
-  function addFont() {
-    if (current.dir !== 'rtl' || document.getElementById('lifeos-rtl-font')) return;
-    const link = Object.assign(document.createElement('link'), {
-      id: 'lifeos-rtl-font', rel: 'stylesheet',
-      href: 'https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300..800&display=swap',
-    });
-    const style = document.createElement('style');
-    // Inter and the display fonts have no Persian or Arabic letters.
-    style.textContent = 'html[dir=rtl] *:not(svg):not(svg *){font-family:Vazirmatn,Tahoma,"Segoe UI",sans-serif!important;letter-spacing:normal!important}';
-    document.head.append(link, style);
-  }
-
   async function load() {
     let code = 'en';
     try { code = window.appStorage?.getItem(KEY) || 'en'; } catch { /* Fall back to English. */ }
@@ -105,7 +88,6 @@
       }
     }
     if (document.readyState === 'loading') await new Promise(resolve => addEventListener('DOMContentLoaded', resolve, { once: true }));
-    addFont();
     apply(document);
   }
 

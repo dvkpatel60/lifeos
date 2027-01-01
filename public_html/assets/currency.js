@@ -3,14 +3,12 @@
 (() => {
   const KEY = 'edi_currency_v1';
   const CURRENCIES = [
-    { code: 'IRT', name: 'Iranian toman', unit: 'Toman' },
-    { code: 'IRR', name: 'Iranian rial', unit: 'Rial' },
+    { code: 'CAD', name: 'Canadian dollar', unit: 'CAD' },
     { code: 'USD', name: 'US dollar', unit: 'USD' },
     { code: 'EUR', name: 'Euro', unit: 'EUR' },
     { code: 'GBP', name: 'British pound', unit: 'GBP' },
     { code: 'AED', name: 'UAE dirham', unit: 'AED' },
     { code: 'TRY', name: 'Turkish lira', unit: 'TRY' },
-    { code: 'CAD', name: 'Canadian dollar', unit: 'CAD' },
     { code: 'AUD', name: 'Australian dollar', unit: 'AUD' },
     { code: 'CHF', name: 'Swiss franc', unit: 'CHF' },
     { code: 'JPY', name: 'Japanese yen', unit: 'JPY' },
@@ -43,13 +41,12 @@
     const known = CURRENCIES.find(currency => currency.code === code);
     if (known) return known;
     // A newer client may store a currency this build does not know. Preserve
-    // the unit rather than labeling the same numeric amounts as Toman.
+    // the unit rather than relabeling the same numeric amounts.
     if (typeof code === 'string' && /^[A-Z]{3}$/.test(code)) return { code, name: code, unit: code };
     return CURRENCIES[0];
   }
 
-  // Toman and Rial have local names; ISO codes stay as they are.
-  const unit = () => window.lifeOsI18n ? window.lifeOsI18n.t(current().unit) : current().unit;
+  const unit = () => current().unit;
 
   // Static markup marks unit labels with data-currency-unit.
   function apply(root = document) {

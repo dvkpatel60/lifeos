@@ -15,7 +15,7 @@ const i18n=window.lifeOsI18n as (typeof window.lifeOsI18n & {number?:(value:numb
 const t=i18n?.t ?? ((key:string)=>key)
 const formatNumber=(value:number)=>i18n?.number?.(value) ?? value.toLocaleString()
 const text={label:t('Category'),placeholder:t('Choose a category'),search:t('Search categories…'),empty:t('No categories found'),remaining:t('remaining'),noBudget:t('No budget set'),count:t('categories'),unlimited:t('Unlimited')}
-const normalize=(value:string)=>value.normalize('NFKC').toLocaleLowerCase().replace(/ي/g,'ی').replace(/ك/g,'ک').trim()
+const normalize=(value:string)=>value.normalize('NFKC').toLocaleLowerCase().trim()
 const label=computed(()=>props.cards.find(card=>card.category.id===model.value)?.name ?? text.placeholder)
 const filtered=computed(()=>props.cards.filter(card=>[card.category.label,card.name].some(name=>normalize(name).includes(normalize(query.value)))))
 function close(focus=false) { open.value=false; if(focus)trigger.value?.focus() }

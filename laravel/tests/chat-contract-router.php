@@ -13,7 +13,7 @@ if (PHP_SAPI !== 'cli-server' || getenv('APP_ENV') !== 'testing') {
 function workspace_chat_intent(array $config, string $message): array
 {
     $intent = match ($message) {
-        'ثبت تسک: تماس با علی' => ['action'=>'add_task','title'=>'تماس با علی'],
+        'Add task: Call Zoë' => ['action'=>'add_task','title'=>'Call Zoë'],
         'Find my stored note' => ['action'=>'query','queries'=>[['domain'=>'notes']]],
         'Create a note' => ['action'=>'create_note','title'=>'Assistant fixture','body'=>'Notes fixture body'],
         'Update the note' => ['action'=>'update_note','title'=>'Assistant fixture','body'=>'Updated fixture'],
@@ -24,7 +24,7 @@ function workspace_chat_intent(array $config, string $message): array
         'Show my tasks' => ['action'=>'tasks'],
         'Add task: Never create me' => ['action'=>'add_task','title'=>'Never create me'],
         'Add task: Stale' => ['action'=>'add_task','title'=>'Stale'],
-        'پیشرفت هدف مطالعهٔ آزمایشی رو به ۳۰ درصد برسون' => ['action'=>'set_goal','title'=>'مطالعهٔ آزمایشی','percent'=>30],
+        'Move Étude pilote to 30 percent' => ['action'=>'set_goal','title'=>'Étude pilote','percent'=>30],
         'Delete every goal' => ['action'=>'reply','text'=>'That action is unavailable.'],
         'Show my goals' => ['action'=>'goals'],
     };

@@ -71,7 +71,6 @@ function displayEditor(kind:EditorKind,id?:string) {
     if(kind==='period'){
       const current=workspaceFinanceMonth()
       model.name=id??String(current.year)+'/'+String(current.month).padStart(2,'0')
-      model.calendar=current.calendar
     }
     draft.value=model
   } catch {
@@ -117,7 +116,7 @@ async function openMonth(value:CalendarMonth,item?:FinanceDraft) {
 function goPeriod(delta:number) {
   if(!ready.value||saving.value)return
   const current=workspaceFinanceMonth()
-  const value=snapshot.value.state.calendarPeriod?.calendar===current.calendar?snapshot.value.state.calendarPeriod:current
+  const value=snapshot.value.state.calendarPeriod??current
   return openMonth(shiftMonth(value,delta))
 }
 async function saveEditor() {
@@ -134,7 +133,7 @@ async function saveEditor() {
       }else{
         const value=parsePeriodName(name)
         if(!value)throw new Error('Enter a valid year and month.')
-        await openMonth({...value,calendar:base.calendar},item)
+        await openMonth({...value,calendar:'gregorian'},item)
       }
       return
     }
@@ -321,7 +320,7 @@ onMounted(()=>{
   syncDocument()
   monitor.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','dir','lang']})
   style=document.createElement('style')
-  style.textContent='@scope (.lifeos-spa-finance) {\n'+(css+'\n'+obligationsCss).replace(/^@import.*$/gm,'').replace(/html\[dir="rtl"\]\s+body/g,':scope[dir="rtl"]').replace(/html\[dir="rtl"\]/g,':scope[dir="rtl"]').replace(/(?<![\w\]])\[data-theme="(dark|light)"\]/g,':scope[data-theme="$1"]').replace(/:root|(?<![-\w.#])(?:html|body)\b/g,':scope')+'\n}'
+  style.textContent='@scope (.lifeos-spa-finance) {\n'+(css+'\n'+obligationsCss).replace(/^@import.*$/gm,'').replace(/(?<![\w\]])\[data-theme="(dark|light)"\]/g,':scope[data-theme="$1"]').replace(/:root|(?<![-\w.#])(?:html|body)\b/g,':scope')+'\n}'
   document.head.append(style)
 })
 watch(()=>props.active,async active=>{if(active&&draft.value){await nextTick();root.value?.querySelector<HTMLElement>('#modalOverlay [data-first]')?.focus()}})

@@ -16,12 +16,12 @@ const payments = shallowRef([]), confirmedRange = ref(''), unavailable = ref(fal
 let pending, financeTimer, tick, paymentClock = 0, enabled = false
 const last = computed(() => addDays(first.value,2))
 const range = computed(() => first.value + '/' + last.value)
-const pretty = (day,options) => date(dates.utcDate(day),{timeZone:'UTC',calendar:dates.calendar(),...options})
+const pretty = (day,options) => date(dates.utcDate(day),{timeZone:'UTC',...options})
 const displayedRange = computed(() => {
   // The date preference is external storage, invalidated with the snapshot.
   void snapshot.value
   const short = {month:'short',day:'numeric'}
-  const formatter = new Intl.DateTimeFormat(locale(),{...short,year:'numeric',calendar:dates.calendar(),timeZone:'UTC'})
+  const formatter = new Intl.DateTimeFormat(locale(),{...short,year:'numeric',timeZone:'UTC'})
   return typeof formatter.formatRange === 'function' ? formatter.formatRange(dates.utcDate(first.value),dates.utcDate(last.value))
     : pretty(first.value,short) + ' – ' + pretty(last.value,{...short,year:'numeric'})
 })

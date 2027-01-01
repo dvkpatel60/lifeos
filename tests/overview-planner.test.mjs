@@ -13,7 +13,7 @@ test('planner uses canonical records, keeps undated Todo Inbox separate, and nev
   const sources = {
     tasks:[
       {id:'todo',title:'Prepare draft',due:'2026-10-30'},
-      {id:'inbox',title:'Read notes',notes:'کتاب',listId:null},
+      {id:'inbox',title:'Read notes',notes:'Café',listId:null},
       {id:'custom',title:'Custom list',listId:'work'},
       {id:'done',title:'Done',due:'2026-10-30',done:true},
       {id:null,title:'Broken record',due:'2026-10-30'},
@@ -34,7 +34,7 @@ test('planner uses canonical records, keeps undated Todo Inbox separate, and nev
     {page:'todo',taskId:'todo'}, {page:'kanban',boardId:'board',cardId:'card'},
     {page:'finance',occurrenceId:'bill',dueDate:'2026-10-31'}, {page:'goals',goalId:'goal'},
   ]);
-  assert.equal(plannerMatches(inbox[0], ' كتاب '), true);
+  assert.equal(plannerMatches(inbox[0], ' CAFE\u0301 '), true);
   assert.equal(plannerMatches(schedule[1], 'project'), true);
   assert.equal(plannerMatches(schedule[1], 'unrelated'), false);
   assert.deepEqual(sources,cloned);

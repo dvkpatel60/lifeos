@@ -188,7 +188,6 @@ iframe{height:calc(100dvh - 64px)}
   .nav-footer .account-chip{flex:0 0 34px;width:34px;height:34px}
   .nav-footer #theme{flex:0 0 34px;width:34px;height:34px;margin-inline-start:auto}
   .due-panel{top:16px;left:262px;right:auto;bottom:auto;width:min(340px,calc(100vw - 286px));max-height:min(560px,calc(100dvh - 32px))}
-  html[dir=rtl] .due-panel{right:262px;left:auto}
   iframe{height:100dvh}
   .focus-page{max-width:1180px;padding:40px 32px 56px}
 }

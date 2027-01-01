@@ -28,7 +28,6 @@ it('renders timer totals and history in Vue, preserves native editing, and refre
   })
   vi.stubGlobal('lifeOsDates', {
     timezone: () => 'UTC',
-    calendar: () => 'gregory',
     utcDate: (key: string) => new Date(key + 'T00:00:00Z'),
     addDays: (value: Date, delta: number) => new Date(+value + delta * 86400000),
     iso: (value: Date) => value.toISOString().slice(0,10),

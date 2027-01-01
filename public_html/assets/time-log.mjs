@@ -340,7 +340,7 @@ export function mountTimeLog() {
     }
     const days = report(Date.now()).map(day => {
       const isToday = day.key === dayStamp;
-      const title = isToday ? t('Today') : date(dates.utcDate(day.key),{weekday:'short',month:'short',day:'numeric',timeZone:'UTC',calendar:dates.calendar()});
+      const title = isToday ? t('Today') : date(dates.utcDate(day.key),{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});
       return h('details', { key:day.key, class:'log-day', open:isToday }, [
         h('summary', title),
         ...(day.rows.length ? [
@@ -413,7 +413,7 @@ export function mountTimeLog() {
     for (const day of report(Date.now())) {
       const group = node('details',undefined,'log-day');
       group.open = day.key === dayStamp;
-      const dateLabel = day.key === dayStamp ? t('Today') : date(dates.utcDate(day.key),{weekday:'short',month:'short',day:'numeric',timeZone:'UTC',calendar:dates.calendar()});
+      const dateLabel = day.key === dayStamp ? t('Today') : date(dates.utcDate(day.key),{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});
       group.append(node('summary',dateLabel));
       if (!day.rows.length) group.append(node('p',t('No time logged.')));
       else {

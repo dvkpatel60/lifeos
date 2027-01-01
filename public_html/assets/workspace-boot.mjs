@@ -9,8 +9,6 @@ try {
   console.error('Workspace startup failed', error);
   const alert = document.createElement('p');
   alert.role = 'alert';
-  alert.textContent = document.documentElement.lang.startsWith('fa')
-    ? 'بارگذاری برنامه انجام نشد. صفحه را دوباره بارگذاری کنید.'
-    : 'Unable to load LifeOS. Please reload the page.';
+  alert.textContent = 'Unable to load LifeOS. Please reload the page.';
   root.replaceChildren(alert);
 }

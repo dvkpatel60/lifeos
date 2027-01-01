@@ -1,8 +1,5 @@
-// Shared by the English (/) and Persian (/fa/) landing pages; strings follow <html lang>.
-const fa = document.documentElement.lang === 'fa';
-const text = fa
-  ? { copy: 'کپی', copied: 'کپی شد', copiedStatus: 'دستورهای نصب کپی شد.', manual: 'انتخاب و کپی کنید', failed: 'کپی نشد. دستورها را انتخاب و دستی کپی کنید.' }
-  : { copy: 'Copy', copied: 'Copied', copiedStatus: 'Install commands copied to the clipboard.', manual: 'Select and copy', failed: 'Copy failed. Select the commands and copy them manually.' };
+// Shared by the English (/) and French (/fr/) landing pages.
+const text = { copy: 'Copy', copied: 'Copied', copiedStatus: 'Install commands copied to the clipboard.', manual: 'Select and copy', failed: 'Copy failed. Select the commands and copy them manually.' };
 
 // Sticky nav border once the page scrolls.
 const nav = document.getElementById('nav');
@@ -53,7 +50,7 @@ fetch('https://api.github.com/repos/edrisranjbar/lifeos', { headers: { Accept: '
   .then(r => r.ok ? r.json() : null)
   .then(repo => {
     if (!repo || typeof repo.stargazers_count !== 'number') return;
-    document.getElementById('starCount').textContent = new Intl.NumberFormat(fa ? 'fa-IR' : 'en-US', { notation: 'compact' }).format(repo.stargazers_count);
+    document.getElementById('starCount').textContent = new Intl.NumberFormat(document.documentElement.lang || 'en-US', { notation: 'compact' }).format(repo.stargazers_count);
     document.getElementById('stars').hidden = false;
   })
   .catch(() => {});

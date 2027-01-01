@@ -145,4 +145,19 @@ check(!isset($models['e/local']['free']), 'A server without prices makes no clai
 
 check(ai_model_id('~vendor/latest:free') === '~vendor/latest:free', 'OpenRouter alias IDs can be saved');
 
+// Free models come first: JSON support, then benchmarks, then size and age. The rest keep ID order.
+$entry = fn (string $id, bool $free, array $more = []) => ['id' => $id, 'pricing' => ['prompt' => $free ? '0' : '1', 'completion' => $free ? '0' : '1']] + $more;
+$scored = fn (array $scores) => ['supported_parameters' => ['response_format'], 'benchmarks' => ['artificial_analysis' => $scores]];
+$listed = ai_list_models(['provider' => 'openai_compatible', 'key' => '', 'baseUrl' => 'https://openrouter.ai/api/v1'], fn () => ['status' => 200, 'body' => json_encode(['data' => [
+    $entry('b/paid', false), $entry('a/paid', false),
+    $entry('x/no-json:free', true, ['benchmarks' => ['artificial_analysis' => ['engineering_index' => 90]]]),
+    $entry('x/weak:free', true, $scored(['intelligence_index' => 13, 'openness_index' => 99])),
+    $entry('x/tiny-1.7b:free', true, ['supported_parameters' => ['response_format'], 'created' => 900]),
+    $entry('x/old:free', true, ['supported_parameters' => ['response_format'], 'created' => 100]),
+    $entry('x/new-30b:free', true, ['supported_parameters' => ['structured_outputs'], 'created' => 500]),
+    $entry('x/strong:free', true, $scored(['engineering_index' => 34, 'intelligence_index' => null])),
+]])]);
+check(array_column($listed, 'id') === ['x/strong:free', 'x/weak:free', 'x/new-30b:free', 'x/old:free', 'x/tiny-1.7b:free', 'x/no-json:free', 'a/paid', 'b/paid'], 'Free models are listed best first');
+check(array_keys($listed[0]) === ['id', 'name', 'free'], 'Ranking details stay on the server');
+
 echo "ai settings checks passed: $checks\n";

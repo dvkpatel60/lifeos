@@ -135,7 +135,7 @@ textarea { resize: vertical; min-height: 70px; line-height: 1.55; }
   flex-wrap: wrap;
 }
 .title-block h1 {
-  font-family: Manrope, "Vazirmatn", system-ui, sans-serif;
+  font-family: Manrope, system-ui, sans-serif;
   font-weight: 400;
   font-size: clamp(28px, 4vw, 42px);
   margin: 8px 0 0;
@@ -396,7 +396,7 @@ textarea { resize: vertical; min-height: 70px; line-height: 1.55; }
 }
 .modal-header h3 {
   margin: 6px 0 0;
-  font-family: Manrope, "Vazirmatn", system-ui, sans-serif;
+  font-family: Manrope, system-ui, sans-serif;
   font-weight: 400;
   font-size: 26px;
 }
@@ -548,7 +548,7 @@ textarea { resize: vertical; min-height: 70px; line-height: 1.55; }
 }
 .detail-header h3 {
   margin: 6px 0 0;
-  font-family: Manrope, "Vazirmatn", system-ui, sans-serif;
+  font-family: Manrope, system-ui, sans-serif;
   font-weight: 400;
   font-size: 24px;
 }

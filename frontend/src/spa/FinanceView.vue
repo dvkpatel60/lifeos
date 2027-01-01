@@ -99,7 +99,7 @@ onBeforeUnmount(() => lifetime.abort())
           <p class="eyebrow">{{ t('Private ledger') }}</p>
           <h1>{{ t('Finance') }}</h1>
           <p class="page-sub">
-            <span>{{ t('Income, spending and budgets in one place. Values in') }}</span>
+            <span>{{ t('Income, spending and budgets in one place. Values in') }}</span>{{ ' ' }}
             <span>{{ snapshot.currency }}</span>.
             <span>{{ t('Changing the currency does not convert saved amounts.') }}</span>
           </p>

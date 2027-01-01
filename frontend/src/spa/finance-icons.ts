@@ -398,18 +398,18 @@ export const CATEGORY_GLYPH_IDS: Record<string,string> = {
   bills: "wifi", clothing: "shirt", charity: "heart", health: "pill",
 }
 export const CATEGORY_GLYPH_RULES: [RegExp,string][] = [
-  [/food|drink|grocer|cafe|restaurant|snack|غذا|خوراک|خواربار|میوه|رستوران|کافه/, "cart"],
-  [/famil|kid|child|home care|خانواده|فرزند|بچه/, "users"],
-  [/hous|rent|mortgage|home|building|construct|اجاره|خانه|مسکن|ساخت/, "home"],
-  [/work|career|growth|course|book|کار|شغل|رشد|کتاب|دوره/, "briefcase"],
-  [/project|software|tool|host|domain|پروژه|نرم|هاست|دامنه/, "code"],
-  [/sav|invest|fund|پس‌انداز|سرمایه|صندوق|ذخیره/, "wallet"],
-  [/transport|fuel|gas|taxi|bus|train|car|حمل|سوخت|تاکسی|اتوبوس|قطار|خودرو|ماشین/, "car"],
-  [/loan|debt|installment|bank|credit|وام|اقساط|بانک|بدهی|قرض/, "bank"],
-  [/bill|internet|vpn|phone|mobile|utility|قبض|اینترنت|تلفن|موبایل|شارژ/, "wifi"],
-  [/cloth|wear|shirt|پوشاک|لباس|کفش/, "shirt"],
-  [/charit|donat|zakat|khums|خیریه|صدقه|کمک|زکات|خمس/, "heart"],
-  [/health|medic|doctor|pharma|dentist|سلامت|دارو|پزشک|دندان|درمان/, "pill"],
+  [/food|drink|grocer|cafe|restaurant|snack/, "cart"],
+  [/famil|kid|child|home care/, "users"],
+  [/hous|rent|mortgage|home|building|construct/, "home"],
+  [/work|career|growth|course|book/, "briefcase"],
+  [/project|software|tool|host|domain/, "code"],
+  [/sav|invest|fund/, "wallet"],
+  [/transport|fuel|gas|taxi|bus|train|car/, "car"],
+  [/loan|debt|installment|bank|credit/, "bank"],
+  [/bill|internet|vpn|phone|mobile|utility/, "wifi"],
+  [/cloth|wear|shirt/, "shirt"],
+  [/charit|donat|zakat|khums/, "heart"],
+  [/health|medic|doctor|pharma|dentist/, "pill"],
 ]
 
 export const CATEGORY_GLYPH_NAMES = ['cart','users','home','briefcase','code','wallet','car','bank','wifi','shirt','heart','pill','tag']

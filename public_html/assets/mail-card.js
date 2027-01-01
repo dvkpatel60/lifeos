@@ -104,7 +104,7 @@ async function loadInbox(refresh = false) {
     const list = el('ul', 'mail-list');
     for (const item of data.messages.slice(0, 12)) {
       const entry = el(item.link ? 'a' : 'div', 'mail-item' + (item.unread ? ' is-unread' : ''));
-      // A Persian or Arabic message mirrors as a whole: sender, time and unread dot.
+      // A right-to-left message mirrors as a whole: sender, time and unread dot.
       // Children carry no dir of their own, so the sender name decides the direction.
       entry.dir = 'auto';
       if (item.link) { entry.href = item.link; entry.target = '_blank'; entry.rel = 'noopener noreferrer'; }

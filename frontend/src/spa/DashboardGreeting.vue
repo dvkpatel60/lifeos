@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {computed,onBeforeUnmount,onMounted,ref} from 'vue'
-const browser=window as unknown as Window & {lifeOsDates:{timezone():string;calendar():string;clock():{time:string}};lifeOsI18n?:{t(key:string):string;date(date:Date,options:Intl.DateTimeFormatOptions):string}}
+const browser=window as unknown as Window & {lifeOsDates:{timezone():string;clock():{time:string}};lifeOsI18n?:{t(key:string):string;date(date:Date,options:Intl.DateTimeFormatOptions):string}}
 const now=ref(new Date())
 const update=()=>{now.value=new Date()}
 const life=new AbortController()
@@ -17,6 +17,6 @@ const heading=computed(()=>{
 })
 </script>
 <template>
-  <div class="dash-greeting"><p class="dash-dateline"><span id="dashboard-weekday">{{ print({weekday:'long'}) }}</span><span class="dash-dot" aria-hidden="true">·</span><time id="dashboard-date">{{ print({month:'long',day:'numeric',year:'numeric',calendar:browser.lifeOsDates.calendar()}) }}</time></p>
+  <div class="dash-greeting"><p class="dash-dateline"><span id="dashboard-weekday">{{ print({weekday:'long'}) }}</span><span class="dash-dot" aria-hidden="true">·</span><time id="dashboard-date">{{ print({month:'long',day:'numeric',year:'numeric'}) }}</time></p>
   <h1 id="dashboard-heading" tabindex="-1">{{ heading }}</h1></div>
 </template>

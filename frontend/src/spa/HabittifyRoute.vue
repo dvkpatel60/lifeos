@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import css from '../../../public_html/habittify/static/style.css?raw'
-import { toISODate, jalaliFromDate, normalizeMonth, getMonthDays } from '../../../public_html/habittify/static/calendar-math.mjs'
+import { toISODate, normalizeMonth } from '../../../public_html/habittify/static/calendar-math.mjs'
 
 const props = defineProps({ active: Boolean })
 const life = new AbortController()
@@ -9,32 +9,19 @@ const i18n = window.lifeOsI18n
 const { t, number } = i18n
 const plain = value => number(value, { useGrouping: false })
 const pct = value => t('{value}%', { value: number(value) })
-const jalali = 'Farvardin Ordibehesht Khordad Tir Mordad Shahrivar Mehr Aban Azar Dey Bahman Esfand'.split(' ')
-const gregorian = 'January February March April May June July August September October November December'.split(' ')
+const months = 'January February March April May June July August September October November December'.split(' ')
 const weekdays = 'Sun Mon Tue Wed Thu Fri Sat'.split(' ')
 const storage = window.appStorage
 const dates = window.lifeOsDates
-const calendar = ref('gregorian')
 const today = ref(dates.localDate())
 const todayIso = computed(() => toISODate(today.value))
 const prev = date => { const copy = new Date(date); copy.setDate(copy.getDate() - 6); return copy }
-const monthOf = date => {
-  if (calendar.value === 'gregorian') return { y: date.getFullYear(), m: date.getMonth() + 1 }
-  const {jy:y,jm:m} = jalaliFromDate(date)
-  return { y, m }
-}
+const monthOf = date => ({ y: date.getFullYear(), m: date.getMonth() + 1 })
 const month = ref(monthOf(today.value))
-const months = computed(() => calendar.value === 'jalali' ? jalali : gregorian)
-const monthName = computed(() => t('{month} {year}', { month: t(months.value[month.value.m - 1]), year: plain(month.value.y) }))
-const dayLabel = date => {
-  const {jy,jm,jd} = calendar.value === 'jalali'
-    ? jalaliFromDate(date)
-    : { jy: date.getFullYear(), jm: date.getMonth() + 1, jd: date.getDate() }
-  return t('{day} {month} {year}', {day:plain(jd), month:t(months.value[jm - 1]), year:plain(jy)})
-}
+const monthName = computed(() => t('{month} {year}', { month: t(months[month.value.m - 1]), year: plain(month.value.y) }))
+const dayLabel = date => t('{day} {month} {year}', {day:plain(date.getDate()), month:t(months[date.getMonth()]), year:plain(date.getFullYear())})
 const monthDays = computed(() => {
   const {y,m} = month.value
-  if (calendar.value === 'jalali') return getMonthDays(y,m).map(day => ({ ...day, d:day.jd }))
   return Array.from({ length:new Date(y,m,0).getDate() }, (_, offset) => {
     const date = new Date(y,m - 1,offset + 1)
     return { d:offset + 1, date, iso:toISODate(date), weekday:date.getDay() }
@@ -126,8 +113,7 @@ async function refresh() {
   if (version === revision && day === todayIso.value) recent.value = weekLogs
 }
 async function changeMonth(delta) {
-  const next = delta ? normalizeMonth(month.value.y,month.value.m+delta) : null
-  month.value = next ? {y:next.jy,m:next.jm} : monthOf(today.value)
+  month.value = delta ? normalizeMonth(month.value.y,month.value.m+delta) : monthOf(today.value)
   try { await updateMonth(); if (!delta) message(t('Returned to current month')) }
   catch (error) { message(error.message) }
 }
@@ -199,11 +185,10 @@ function deleteGroup(category) {
 }
 function preferencesChanged() {
   if (!props.active || !ready.value) return
-  const next = storage.getItem('edi_calendar_v1') === 'jalali' ? 'jalali' : 'gregorian'
   const nextDate = dates.localDate(), zone = dates.timezone()
-  if (calendar.value === next && preferences === zone && todayIso.value === toISODate(nextDate)) return
-  const reset = calendar.value !== next || preferences !== zone
-  calendar.value = next; preferences = zone; today.value = nextDate
+  if (preferences === zone && todayIso.value === toISODate(nextDate)) return
+  const reset = preferences !== zone
+  preferences = zone; today.value = nextDate
   if (reset) month.value = monthOf(nextDate)
   void refresh().catch(error => message(error.message))
 }
@@ -230,7 +215,6 @@ onMounted(async () => {
   try {
     await window.appStorageReady
     if (life.signal.aborted) return
-    calendar.value = storage.getItem('edi_calendar_v1') === 'jalali' ? 'jalali' : 'gregorian'
     preferences = dates.timezone()
     today.value = dates.localDate()
     month.value = monthOf(today.value)
@@ -334,7 +318,7 @@ onBeforeUnmount(() => { life.abort(); clearTimeout(toastTimer) })
       </section>
       <div class="secondary-layout">
         <section class="panel activity-panel">
-          <div class="section-title"><div><h2>{{ t('At a glance') }}</h2><p id="activitySubtitle" class="small-note">{{ monthName }} · {{ i18n.digits(range.start) }} {{ i18n.dir() === 'rtl' ? '←' : '→' }} {{ i18n.digits(range.end) }}</p></div></div>
+          <div class="section-title"><div><h2>{{ t('At a glance') }}</h2><p id="activitySubtitle" class="small-note">{{ monthName }} · {{ i18n.digits(range.start) }} → {{ i18n.digits(range.end) }}</p></div></div>
           <div id="activityGrid" class="activity-grid">
             <div v-for="empty in monthDays[0].weekday" :key="'empty' + empty" class="activity-cell is-empty"></div>
             <div v-for="day in levels" :key="day.iso" class="activity-cell" :class="'level-' + day.level" :title="dayLabel(day.date) + ' · ' + t('{done}/{total} done',{done:number(day.done),total:number(habits.length)})"></div>

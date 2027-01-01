@@ -13,13 +13,12 @@ const LANGUAGES = Array.from(inventory.lifeOsI18n.languages, ({code}) => code).f
 test('each advertised translation has a shipped dictionary and vice versa', () => {
   const dictionaries = fs.readdirSync(new URL('assets/i18n/', new URL('../public_html/', import.meta.url)))
     .filter(file => file.endsWith('.json')).map(file => file.slice(0, -5));
-  assert.ok(LANGUAGES.includes('fa'), 'Persian remains a supported locale');
   assert.ok(LANGUAGES.includes('fr'), 'French is a supported locale');
   assert.deepEqual([...LANGUAGES].sort(), dictionaries.sort());
 });
 
 test('old preferences for unshipped locales fall back to English', () => {
-  for (const locale of ['ar', 'de', 'unsupported']) {
+  for (const locale of ['fa', 'ar', 'de', 'unsupported']) {
     const context = {...inventory, document: {documentElement: {}}, localStorage: {getItem: () => locale}};
     context.window = context;
     vm.runInNewContext(script, context);
@@ -30,7 +29,7 @@ test('old preferences for unshipped locales fall back to English', () => {
 const keys = collectKeys();
 const read = code => JSON.parse(fs.readFileSync(dictionaryPath(code), 'utf8'));
 
-// `I18N_DUMP=fa node tests/i18n.test.mjs` prints the keys still missing from fa.json.
+// `I18N_DUMP=fr node tests/i18n.test.mjs` prints the keys still missing from fr.json.
 if (process.env.I18N_DUMP) {
   const dictionary = fs.existsSync(dictionaryPath(process.env.I18N_DUMP)) ? read(process.env.I18N_DUMP) : {};
   const missing = Object.fromEntries([...keys].filter(([key]) => !(key in dictionary)));
@@ -57,7 +56,7 @@ if (LANGUAGES.length > 1) test('all shipped dictionaries cover the same keys', (
 });
 
 test('t() substitutes values and falls back to English', () => {
-  const storage = new Map([['lifeos-language', 'fa']]);
+  const storage = new Map([['lifeos-language', 'fr']]);
   const context = vm.createContext({
     document: {documentElement: {}, readyState: 'complete'},
     localStorage: {getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value)},
@@ -66,43 +65,11 @@ test('t() substitutes values and falls back to English', () => {
   context.window = context;
   vm.runInContext(script, context);
   const i18n = context.lifeOsI18n;
-  assert.equal(i18n.lang(), 'fa');
-  assert.equal(context.document.documentElement.dir, 'rtl');
+  assert.equal(i18n.lang(), 'fr');
+  assert.equal(context.document.documentElement.dir, 'ltr');
   assert.equal(i18n.t('{count} soon', {count: '3'}), '3 soon');
-  assert.equal(i18n.digits('25:00'), '۲۵:۰۰');
+  assert.equal(i18n.digits(25), '25');
 });
-
-test('Persian dictionary loads before application readiness and translates labels and placeholders', async () => {
-  const attributes = new Map([['placeholder', 'Search notes']]);
-  const input = {closest: () => null, getAttribute: name => attributes.get(name), setAttribute: (name, value) => attributes.set(name, value)};
-  const root = {closest: () => null, querySelectorAll: () => [input]};
-  const nodes = [{nodeValue: '  Settings  ', parentElement: {closest: () => null}}];
-  let index = -1;
-  const requests = [];
-  const context = vm.createContext({
-    document: {documentElement: root, nodeType: 9, readyState: 'complete',
-      getElementById: () => ({}), createTreeWalker: () => ({nextNode: () => nodes[++index] || null})},
-    localStorage: {getItem: () => null, setItem() {}},
-    appStorage: {getItem: () => 'fa'}, appStorageReady: Promise.resolve(),
-    fetch: async (url, options) => { requests.push([url, options.redirect]); return {ok: true, json: async () => read('fa')}; },
-    addEventListener() {}, Intl, Node: {DOCUMENT_NODE: 9},
-    NodeFilter: {SHOW_TEXT: 4, FILTER_REJECT: 2, FILTER_ACCEPT: 1}, console,
-  });
-  context.window = context;
-  vm.runInContext(script, context);
-  await context.appStorageReady;
-  assert.match(requests[0][0], /^\/assets\/i18n\/fa\.json\?v=/);
-  assert.equal(requests[0][1], 'error');
-  assert.equal(root.lang, 'fa');
-  assert.equal(root.dir, 'rtl');
-  assert.equal(nodes[0].nodeValue, '  تنظیمات  ');
-  assert.equal(attributes.get('placeholder'), 'جست‌وجوی یادداشت‌ها');
-  assert.equal(context.lifeOsI18n.t('  Save\n changes '), 'ذخیره تغییرات');
-  assert.equal(context.lifeOsI18n.t('DEBTS &amp; CREDITS'), 'بدهی‌ها و طلب‌ها');
-  assert.equal(context.lifeOsI18n.t('Signed in as {name}', {name: 'Save'}), 'واردشده با نام Save');
-  assert.equal(context.lifeOsI18n.t('Unknown custom title'), 'Unknown custom title');
-});
-
 
 test('French dictionary loads before readiness, keeps LTR and localizes numbers, dates and variable text', async () => {
   const attributes = new Map([['placeholder', 'Search notes']]);
@@ -137,6 +104,8 @@ test('French dictionary loads before readiness, keeps LTR and localizes numbers,
   assert.equal(i18n.digits('25:00'), '25:00');
   assert.equal(i18n.number(1234.5), new Intl.NumberFormat('fr-FR').format(1234.5));
   assert.equal(i18n.date(new Date('2026-12-24T12:00Z'), {month:'long', timeZone:'UTC'}), 'décembre');
+  assert.equal(i18n.t('  Save\n changes '), i18n.t('Save changes'));
+  assert.equal(i18n.t('DEBTS &amp; CREDITS'), i18n.t('DEBTS & CREDITS'));
   assert.equal(i18n.t('Signed in as {name}', {name:'Save'}), 'Connecté en tant que Save');
   assert.equal(i18n.t('Unknown custom title'), 'Unknown custom title');
 });
