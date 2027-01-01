@@ -34,6 +34,24 @@ function workspace_chat_intent(array $config, string $message): array
     ]);
 }
 
+function assistant_run(array $config, string $message, array $history, ?array $view, ...$rest): ?array
+{
+    if (! str_starts_with($message, 'Tools:')) {
+        return null;
+    }
+    $steps = $message === 'Tools: propose'
+        ? [['propose_change', ['action' => 'add_task', 'title' => 'From tools']]]
+        : [['rank_todos', []], null];
+    return \assistant_run($config, $message, $history, $view, $rest[0], $rest[1], $rest[2], static function ($method, $url, $headers, $body) use (&$steps): array {
+        $next = array_shift($steps);
+        $last = json_decode($body, true)['messages'];
+        $reply = $next === null ? ['content' => 'Seen: '.end($last)['content'].' at '.$last[1]['content']]
+            : ['content' => null, 'tool_calls' => [['id' => 'c1', 'type' => 'function', 'function' => ['name' => $next[0], 'arguments' => json_encode((object) $next[1])]]]];
+
+        return ['status' => 200, 'body' => json_encode(['choices' => [['message' => $reply]]])];
+    });
+}
+
 function workspace_chat_answer(array $config, string $message, array $context): string
 {
     return \workspace_chat_answer($config, $message, $context, static fn () => [

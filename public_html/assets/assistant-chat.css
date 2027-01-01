@@ -25,6 +25,7 @@
 .ac-chip,.ac-confirm,.ac-cancel,.ac-retry{padding:7px 10px;border-radius:10px;line-height:1.3;font-size:12px;min-height:36px}
 .ac-chip{background:transparent}
 .ac-transcript{display:flex;flex-direction:column;gap:13px}
+.ac-partial{margin-block-start:4px;color:var(--text-tertiary,var(--muted));font-size:12px}
 .ac-message{display:flex;flex-direction:column;align-items:flex-start;align-self:start;max-width:92%}
 .ac-user{align-self:end;align-items:flex-end}
 .ac-speaker{font-size:11px;color:var(--text-secondary);margin:0 4px 3px}
