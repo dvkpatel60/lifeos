@@ -1,0 +1,8 @@
+{
+  "folder": "~/Documents/Bills and tax slips",
+  "jobs": [
+    { "name": "phone-bills", "kind": "download", "start": "https://www.example.com/account/bills", "links": ["bill", "invoice"] },
+    { "name": "tax-slips", "kind": "download", "start": "https://www.example.com/documents", "links": ["T4", "T5", "tax slip"] },
+    { "name": "address-change", "kind": "fill", "start": "https://www.example.com/profile/address", "fields": { "Street": "1 Example Street", "City": "Exampleville" } }
+  ]
+}
