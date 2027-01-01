@@ -1,0 +1,16 @@
+{
+  "name": "lifeos-planner",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Optional worker that proposes plans for the todos you hand off. Runs beside LifeOS with a limited agent token.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.9"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/index.js",
+    "once": "node --env-file-if-exists=.env src/index.js --once",
+    "test": "node --test test/*.test.js"
+  }
+}
