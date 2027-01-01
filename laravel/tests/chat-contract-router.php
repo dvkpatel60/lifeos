@@ -40,7 +40,8 @@ function assistant_run(array $config, string $message, array $history, ?array $v
         return null;
     }
     $steps = $message === 'Tools: propose'
-        ? [['propose_change', ['action' => 'add_task', 'title' => 'From tools']]]
+        ? [['propose_changes', ['changes' => [['action' => 'add_task', 'title' => 'From tools', 'due' => '2027-03-01'],
+            ['action' => 'plan_todo', 'title' => 'From tools'], ['action' => 'complete_habit', 'title' => 'Assistant Reading']]]]]
         : [['rank_todos', []], null];
     return \assistant_run($config, $message, $history, $view, $rest[0], $rest[1], $rest[2], static function ($method, $url, $headers, $body) use (&$steps): array {
         $next = array_shift($steps);

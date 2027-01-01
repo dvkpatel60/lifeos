@@ -4,7 +4,7 @@ import AssistantChat from '../src/AssistantChat.vue'
 import { ChatResponseError, type Chat, type Proposal } from '../src/chat-api'
 
 let wrapper: VueWrapper
-const proposal: Proposal = { id: '1', key: 'edi_todos_v1', label: '<b>Call Zoë</b>' }
+const proposal: Proposal = { id: '1', keys: ['edi_todos_v1'], changes: ['<b>Call Zoë</b>'] }
 beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: false }))
   Object.defineProperties(HTMLDialogElement.prototype, {
@@ -59,7 +59,7 @@ describe('assistant component', () => {
     const w = setup({message: vi.fn(async () => ({reply: 'Review', proposal})), decide})
     await send(w)
     expect(decide).not.toHaveBeenCalled()
-    expect(w.get('.ac-proposal').text()).toContain(proposal.label)
+    expect(w.get('.ac-proposal').text()).toContain(proposal.changes[0])
     expect(w.find('.ac-proposal b').exists()).toBe(false)
     expect(w.get('.ac-input').attributes('disabled')).toBeDefined()
     await w.get('.ac-confirm').trigger('click')
@@ -69,6 +69,17 @@ describe('assistant component', () => {
     await flushPromises()
     expect(w.find('.ac-confirm').exists()).toBe(false)
     expect(w.get('.ac-transcript').text()).toContain('Task saved')
+  })
+
+  it('lists several changes under one decision', async () => {
+    const several = {...proposal, changes: ['Add to Todo inbox: “Tax”', 'Ask an agent to plan “Tax”']}
+    const decide = vi.fn(async () => 'Saved')
+    const w = setup({message: vi.fn(async () => ({reply: 'Review', proposal: several})), decide})
+    await send(w)
+    expect(w.findAll('.ac-changes li').map(item => item.text())).toEqual(several.changes)
+    expect(w.get('.ac-confirm').text()).toBe('Confirm all')
+    await w.get('.ac-confirm').trigger('click')
+    expect(decide).toHaveBeenCalledExactlyOnceWith(true, several)
   })
 
   it('cancels the proposal and exposes localized controls', async () => {

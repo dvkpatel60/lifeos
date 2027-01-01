@@ -33,6 +33,8 @@
 .ac-user .ac-bubble{background:var(--accent-soft);border-color:transparent}
 .ac-proposal{margin-block-start:14px;padding:11px;border:1px solid var(--border-strong);border-radius:13px;background:var(--surface-2);font-size:13px}
 .ac-proposal p{margin-block-start:3px;white-space:pre-wrap;overflow-wrap:anywhere}
+.ac-changes{display:grid;gap:8px;max-height:40vh;margin:8px 0 0;padding-inline-start:20px;overflow-y:auto}
+.ac-changes li{white-space:pre-wrap;overflow-wrap:anywhere}
 .ac-footer{padding:11px 14px;border-top:1px solid var(--border);flex:none;text-align:start}
 .ac-form{display:flex;align-items:end;gap:8px}
 .ac-input{flex:1;min-width:0;box-sizing:border-box;height:43px;resize:none;font:inherit;font-size:16px;line-height:21px;padding:10px;border:1px solid var(--border);

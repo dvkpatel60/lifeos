@@ -214,10 +214,11 @@ async function decide(apply: boolean) {
         </article>
       </div>
       <section v-if="proposal" ref="proposalNode" class="ac-proposal" tabindex="-1">
-        <strong>{{ t('Proposed change') }}</strong>
-        <p dir="auto">{{ proposal.label }}</p>
+        <strong>{{ proposal.changes.length === 1 ? t('Proposed change') : t('{count} proposed changes', {count: String(proposal.changes.length)}) }}</strong>
+        <p v-if="proposal.changes.length === 1" dir="auto">{{ proposal.changes[0] }}</p>
+        <ol v-else class="ac-changes"><li v-for="(change, index) in proposal.changes" :key="index" dir="auto">{{ change }}</li></ol>
         <div class="ac-proposal-actions">
-          <button type="button" class="ac-confirm" :disabled="busy" @click="decide(true)">{{ t('Confirm change') }}</button>
+          <button type="button" class="ac-confirm" :disabled="busy" @click="decide(true)">{{ proposal.changes.length === 1 ? t('Confirm change') : t('Confirm all') }}</button>
           <button type="button" class="ac-cancel" :disabled="busy" @click="decide(false)">{{ t('Cancel') }}</button>
         </div>
       </section>

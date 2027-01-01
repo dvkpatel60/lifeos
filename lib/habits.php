@@ -21,7 +21,8 @@ function habits_today(PDO $db, ?string $date = null): array
 
 function habits_set_completion(PDO $db, int $id, string $date, bool $done): array
 {
-    $db->beginTransaction();
+    $owner = !$db->inTransaction();
+    if ($owner) $db->beginTransaction();
     try {
         $mysql = $db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
         $query = $db->prepare('SELECT id FROM habits WHERE user_id = ' . life_os_user_id() . ' AND id = ? AND archived = 0' . ($mysql ? ' FOR UPDATE' : ''));
@@ -36,10 +37,10 @@ function habits_set_completion(PDO $db, int $id, string $date, bool $done): arra
             $query = $db->prepare('DELETE FROM habit_logs WHERE user_id = ' . life_os_user_id() . ' AND habit_id = ? AND log_date = ?');
             $query->execute([$id, $date]);
         }
-        $db->commit();
+        if ($owner) $db->commit();
         return ['habit_id' => $id, 'date' => $date, 'done' => $done];
     } catch (Throwable $error) {
-        if ($db->inTransaction()) $db->rollBack();
+        if ($owner && $db->inTransaction()) $db->rollBack();
         throw $error;
     }
 }
