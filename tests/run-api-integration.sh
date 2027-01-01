@@ -19,6 +19,7 @@ trap cleanup EXIT
 php tests/mysql_fixture.php "$LIFEOS_TEST_DB_PORT"
 app="$(php -r 'echo json_decode(file_get_contents(".secrets/api-test-context.json"))->directory;')"
 php tests/api_mysql_test.php
+php tests/todo_handoff_race_test.php
 
 export LIFEOS_TIMEZONE=UTC APP_ENV=testing APP_DEBUG=false APP_KEY="base64:$(php -r 'echo base64_encode(random_bytes(32));')" SESSION_DRIVER=file
 php -S "127.0.0.1:$port" -t "$app/laravel/public" "$app/laravel/public/index.php" >"$app/server.log" 2>&1 &

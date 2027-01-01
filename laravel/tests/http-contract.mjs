@@ -46,7 +46,7 @@ async function login(session, username, password, redirect = '/') {
     return (await request('/state.php', { session })).data;
 }
 
-for (const path of ['state.php','users.php','credentials.php','habittify/api.php','kanban.php','finance-obligations.php','notepad-history.php','notepad-shares.php','mail.php','weather.php','attachments.php','time-logs.php','todo-plans.php','agent-tokens.php']) {
+for (const path of ['state.php','users.php','credentials.php','habittify/api.php','kanban.php','finance-obligations.php','notepad-history.php','notepad-shares.php','mail.php','weather.php','attachments.php','time-logs.php','todo-plans.php','todo-handoffs.php','agent-tokens.php']) {
     await request('/' + path, { want: 401 });
 }
 await request('/api/v1/health', { want: 401 });
@@ -208,6 +208,19 @@ for (const path of ['health','dashboard','goals','todos','tasks','habits','habit
     }
 }
 for (const path of ['state.php','todo-plans.php','agent-tokens.php','users.php']) await request('/' + path, {token:agentBearer, want:401});
+// One suggestion over HTTP: the agent adds it, only its own account sees it, and the user dismisses it.
+const idea = (await request('/api/v1/todo-agent', {token:agentBearer, method:'POST', want:201, body:{title:'Suggested by an agent', why:'Fixture'}})).data.data;
+await request('/api/v1/todo-agent', {token:'Bearer ' + memberAgent.token, method:'POST', want:403, body:{title:'Read-only agent'}});
+await request('/api/v1/todo-agent/' + idea.todo_id + '/claim', {token:agentBearer, method:'POST', want:404, body:{}});
+assert.equal((await request('/api/v1/todo-agent/next/claim', {token:agentBearer, method:'POST', body:{}})).data.data, null);
+assert.deepEqual((await request('/todo-handoffs.php', auth)).data.data.map(row => row.title), ['Suggested by an agent']);
+assert.deepEqual((await request('/todo-handoffs.php', memberAuth)).data.data, []);
+await request('/todo-handoffs.php?id=' + idea.todo_id, {session:'owner', method:'POST', want:403, body:{action:'take_back'}});
+await request('/todo-handoffs.php?id=' + idea.todo_id, {...memberAuth, method:'POST', body:{action:'take_back'}});
+await request('/todo-handoffs.php?id=' + idea.todo_id, {...auth, method:'POST', want:404, body:{action:'give'}});
+assert.equal((await request('/todo-handoffs.php', auth)).data.data.length, 1);
+await request('/todo-handoffs.php?id=' + idea.todo_id, {...auth, method:'POST', body:{action:'take_back'}});
+assert.deepEqual((await request('/todo-handoffs.php', auth)).data.data, []);
 await request('/agent-tokens.php?id=' + ownerAgent.id, {...memberAuth, method:'DELETE', want:404});
 await request('/agent-tokens.php?id=' + ownerAgent.id, {...auth, method:'DELETE'});
 await request('/api/v1/todo-agent', {token:agentBearer, want:401});

@@ -46,7 +46,7 @@ function api_dispatch(PDO $db, string $method, string $path, array $body = [], a
     return life_os_with_workspace_dates($store, function () use ($store, $db, $method, $resource, $id, $action, $body, $query, $config, $agent): array {
         if ($resource === 'todo-agent') {
             require_once __DIR__ . '/todo_agent.php';
-            return [todo_agent_api($db, $store, $method, $id, $action, $agent), 200];
+            return todo_agent_api($db, $store, $method, $id, $action, $body, $agent);
         }
         return api_dispatch_workspace($store, $db, $method, $resource, $id, $action, $body, $query, $config);
     });
