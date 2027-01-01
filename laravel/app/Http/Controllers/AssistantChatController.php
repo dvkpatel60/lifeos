@@ -14,7 +14,6 @@ final class AssistantChatController extends BrowserEndpoint
 {
     private const TODOS = 'edi_todos_v1';
     private const PENDING = 'assistant_chat_pending';
-    private const HISTORY = 'assistant_chat_history_';
     private const JSON_ONLY = 'assistant_chat_json_only_';
 
     public function handle(Request $request): Response
@@ -27,6 +26,7 @@ final class AssistantChatController extends BrowserEndpoint
         }
         require_once dirname(__DIR__, 4).'/lib/workspace_ai.php';
         require_once dirname(__DIR__, 4).'/lib/assistant_tools.php';
+        require_once dirname(__DIR__, 4).'/lib/assistant_conversations.php';
         try {
             $db = $this->database->connection();
             $config = ai_settings_load($db, 'chat');
@@ -39,11 +39,19 @@ final class AssistantChatController extends BrowserEndpoint
                 $result = $request->route('action') === 'message'
                     ? $this->message($request, $store, $db, $body, $config)
                     : $this->decision($request, $store, $db, $body);
-                $historyKey = $this->historyKey($config);
-                $history = $request->session()->get($historyKey, []);
-                if ($request->route('action') === 'message') $history[] = ['role'=>'user', 'text'=>mb_substr($body['message'], 0, 1000)];
-                $history[] = ['role'=>'assistant', 'text'=>mb_substr($result['reply'].(isset($result['proposal']) ? ' (Proposed, not applied: '.implode('; ', $result['proposal']['changes']).')' : ''), 0, 1000)];
-                $request->session()->put($historyKey, array_slice($history, -8));
+                $said = $result['reply'].(isset($result['proposal']) ? "\n\nProposed, not applied yet:\n• ".implode("\n• ", $result['proposal']['changes']) : '');
+                $entries = [['role' => 'assistant', 'content' => mb_substr($said, 0, ASSISTANT_REPLY_LENGTH), 'partial' => $result['partial'] ?? false, 'handoffs' => $result['handoffs'] ?? []]];
+                if ($request->route('action') === 'message') {
+                    array_unshift($entries, ['role' => 'user', 'content' => $body['message']]);
+                }
+                // A decision without a conversation belonged to one that was deleted.
+                $saved = $request->route('action') !== 'message' && $result['conversation'] === null ? null
+                    : conversation_record($db, $result['conversation'], $this->modelKey($config), $entries);
+                if (isset($result['proposal'])) {
+                    // The decision belongs to the same conversation.
+                    $request->session()->put(self::PENDING.'.conversation', $saved);
+                }
+                $result['conversation'] = $saved;
                 return $result;
             }));
         } catch (ApiException $error) {
@@ -59,16 +67,24 @@ final class AssistantChatController extends BrowserEndpoint
 
     private function message(Request $request, StateStore $store, \PDO $db, array $body, array $config): array
     {
-        api_fields($body, ['message', 'view']);
+        api_fields($body, ['message', 'view', 'conversation']);
         $text = api_text($body['message'] ?? '', 'message', 2000, true);
         $session = $request->session();
         $session->forget(self::PENDING);
-        $history = $session->get($this->historyKey($config), []);
+        $conversation = isset($body['conversation']) ? conversation_require($db, api_text($body['conversation'], 'conversation', 36, true))['id'] : null;
+        $history = $conversation === null ? [] : conversation_history($db, $conversation, $this->modelKey($config));
+
+        return $this->answer($request, $store, $db, $config, $text, $history, $body['view'] ?? null) + compact('conversation');
+    }
+
+    private function answer(Request $request, StateStore $store, \PDO $db, array $config, string $text, array $history, mixed $view): array
+    {
+        $session = $request->session();
         $dates = ['today'=>api_today(), ...life_os_effective_dates()];
         // A model that cannot use tools gets the older one-decision prompt, and is not asked twice.
-        $jsonOnly = self::JSON_ONLY.$this->historyKey($config);
+        $jsonOnly = self::JSON_ONLY.$this->modelKey($config);
         $result = $session->get($jsonOnly) === true ? null
-            : assistant_run($config, $text, $history, assistant_view($store, $body['view'] ?? null), $store, $db, $dates);
+            : assistant_run($config, $text, $history, assistant_view($store, $view), $store, $db, $dates);
         if (isset($result['reply'])) return $result;
         if (isset($result['pending'])) return $this->propose($request, $result['pending']);
         $intent = workspace_chat_intent($config, $text, null, $history, $dates);
@@ -133,15 +149,15 @@ final class AssistantChatController extends BrowserEndpoint
         }
         $session->forget(self::PENDING);
         if ($cancel) {
-            return ['reply' => 'Cancelled. Nothing changed.'];
+            return ['reply' => 'Cancelled. Nothing changed.', 'conversation' => $pending['conversation'] ?? null];
         }
         if (!is_array($body['revisions'] ?? null)) throw assistant_stale();
-        return assistant_apply($db, $store, $pending, $body['revisions']);
+        return assistant_apply($db, $store, $pending, $body['revisions']) + ['conversation' => $pending['conversation'] ?? null];
     }
 
-    private function historyKey(array $config): string
+    private function modelKey(array $config): string
     {
-        return self::HISTORY.life_os_user_id().'_'.hash('sha256', json_encode([$config['provider'], $config['model'], $config['baseUrl']], JSON_THROW_ON_ERROR));
+        return hash('sha256', json_encode([$config['provider'], $config['model'], $config['baseUrl']], JSON_THROW_ON_ERROR));
     }
 
     private function decode(?string $raw, array $default): array

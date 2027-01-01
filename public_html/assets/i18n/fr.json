@@ -2194,5 +2194,20 @@
   "What should I do in the next 30 minutes?": "Que devrais-je faire dans les 30 prochaines minutes ?",
   "Partial answer: this question reached its limit.": "Réponse partielle : cette question a atteint sa limite.",
   "{count} proposed changes": "{count} modifications proposées",
-  "Confirm all": "Tout confirmer"
+  "Confirm all": "Tout confirmer",
+  "Saved conversations": "Conversations enregistrées",
+  "New conversation": "Nouvelle conversation",
+  "Could not load your conversations.": "Impossible de charger vos conversations.",
+  "Delete “{title}”? This cannot be undone.": "Supprimer « {title} » ? Cette action est irréversible.",
+  "Could not delete the conversation. Try again.": "Impossible de supprimer la conversation. Réessayez.",
+  "Delete “{title}”": "Supprimer « {title} »",
+  "Nothing here yet. Each chat is saved when you send its first message.": "Rien pour l’instant. Chaque discussion est enregistrée dès l’envoi du premier message.",
+  "Could not open this conversation. Try again.": "Impossible d’ouvrir cette conversation. Réessayez.",
+  "Not with an agent anymore": "N’est plus confié à un agent",
+  "The agent stopped responding": "L’agent ne répond plus",
+  "Waiting for an agent": "En attente d’un agent",
+  "An agent is working on it": "Un agent y travaille",
+  "Has a question for you": "A une question pour vous",
+  "The plan is ready": "Le plan est prêt",
+  "The agent says it is finished": "L’agent indique avoir terminé"
 }

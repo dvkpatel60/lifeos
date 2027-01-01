@@ -2,6 +2,9 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { ChatResponseError, type Chat, type Proposal, type Translate, type View } from './chat-api'
 
+import { loadChat, type HandoffLink } from './chat-history'
+import ChatHandoffs from './ChatHandoffs.vue'
+import ChatHistory from './ChatHistory.vue'
 import { useChatVoice } from './useChatVoice'
 import AiSwitcher from './spa/AiSwitcher.vue'
 
@@ -31,7 +34,10 @@ const inEditor = ref(false)
 const status = ref('')
 const retry = shallowRef<(() => Promise<void>) | null>(null)
 const proposal = shallowRef<Proposal | null>(null)
-const messages = ref<{id: number; kind: 'user' | 'assistant'; text: string; partial?: boolean}[]>([])
+const messages = ref<{id: number; kind: 'user' | 'assistant'; text: string; partial?: boolean; handoffs?: HandoffLink[]}[]>([])
+/** The saved conversation that the next message continues. */
+const conversation = ref<string>()
+const browsing = ref(false)
 const { listening, toggle: toggleVoice, stop: stopVoice } = useChatVoice(text => {
   const combined = [input.value.trim(), text].filter(Boolean).join(' ')
   if (combined.length > 2000) { show(t('Try a shorter voice message.')); return }
@@ -63,8 +69,8 @@ onBeforeUnmount(() => {
   }
 })
 function bottom() { if (opened.value && centre.value) centre.value.scrollTop = centre.value.scrollHeight }
-function append(kind: 'user' | 'assistant', text: string, partial = false) {
-  messages.value = [...messages.value.slice(-19), {id: ++nextId, kind, text, partial}]
+function append(kind: 'user' | 'assistant', text: string, partial = false, handoffs: HandoffLink[] = []) {
+  messages.value = [...messages.value.slice(-19), {id: ++nextId, kind, text, partial, handoffs}]
   void nextTick(bottom)
 }
 function show(value = '', action: (() => Promise<void>) | null = null) {
@@ -100,6 +106,37 @@ async function open() {
   else editor.value?.focus()
   bottom()
 }
+async function startNew() {
+  if (blocked.value) return
+  messages.value = []
+  conversation.value = undefined
+  browsing.value = false
+  show()
+  await refocus()
+}
+async function openSaved(id: string) {
+  if (blocked.value) return
+  busy.value = true
+  show(t('Loading…'))
+  try {
+    const saved = await loadChat(id)
+    if (!active) return
+    messages.value = saved.messages.map(message => ({id: ++nextId, kind: message.role, text: message.content, partial: message.partial, handoffs: message.handoffs}))
+    conversation.value = id
+    browsing.value = false
+    show()
+  } catch {
+    if (active) show(t('Could not open this conversation. Try again.'))
+  } finally {
+    busy.value = false
+    await refocus()
+  }
+}
+function forget(id: string) {
+  if (conversation.value !== id) return
+  conversation.value = undefined
+  messages.value = []
+}
 async function fill(prompt: string) {
   if (blocked.value) return
   input.value = t(prompt)
@@ -116,13 +153,15 @@ async function submit(message: string, repeat = false): Promise<void> {
   if (blocked.value || !message) return
   busy.value = true
   input.value = ''
+  browsing.value = false
   if (!repeat) append('user', message)
   show(t('Sending…'))
   try {
     const view: View | undefined = props.page ? { page: props.page, ...(props.recordId && { id: props.recordId }) } : undefined
-    const result = await props.chat.message(message, view)
+    const result = await props.chat.message(message, view, conversation.value)
     if (!active) return
     append('assistant', result.reply, result.partial)
+    conversation.value = result.conversation
     proposal.value = result.proposal
     show()
   } catch (error) {
@@ -132,6 +171,8 @@ async function submit(message: string, repeat = false): Promise<void> {
     const canRetry = !response || response.status >= 500 || response.status === 429
     // Preserve the text for non-retriable errors; the user can edit it.
     if (!canRetry) input.value = message
+    // Deleted in another tab: sending again starts a new conversation.
+    if (response?.status === 404) conversation.value = undefined
     show(response?.message ?? t('Could not reach LifeOS. Try again.'), canRetry ? () => submit(message, true) : null)
   } finally {
     busy.value = false
@@ -149,7 +190,7 @@ async function decide(apply: boolean) {
     if (!active) return
     proposal.value = null
     show()
-    append('assistant', reply)
+    append('assistant', reply.reply, false, reply.handoffs)
   } catch (error) {
     if (!active) return
     // Never replay an apply after a lost response. The server may have
@@ -178,7 +219,7 @@ async function decide(apply: boolean) {
       </svg>
     </button>
   </div>
-  <dialog ref="dialog" id="workspace-assistant" class="ac-dialog" :class="{'ac-engaged': messages.length}"
+  <dialog ref="dialog" id="workspace-assistant" class="ac-dialog" :class="{'ac-engaged': messages.length || browsing}"
     aria-labelledby="ac-title" aria-describedby="ac-description" @close="restoreFocus">
     <header class="ac-header">
       <span class="ac-badge">
@@ -191,6 +232,14 @@ async function decide(apply: boolean) {
         <h2 id="ac-title">{{ t('LifeOS chat') }}</h2>
         <p id="ac-description">{{ t('Your workspace assistant') }}</p>
       </div>
+      <button v-if="messages.length" type="button" class="ac-icon-button" :disabled="blocked" :aria-label="t('New conversation')" :title="t('New conversation')" @click="startNew">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6M10 14l.8-3.2L18.5 3l2.5 2.5-7.8 7.7Z"/></svg>
+      </button>
+      <button type="button" class="ac-icon-button" :disabled="blocked" :aria-pressed="browsing" :aria-label="t('Saved conversations')" :title="t('Saved conversations')" @click="browsing = !browsing">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 12a8 8 0 1 0 2.5-5.8L4 8.5M4 4v4.5h4.5M12 8v4.5l3 1.8"/></svg>
+      </button>
       <button ref="closeButton" type="button" class="ac-icon-button"
         :aria-label="t('Close LifeOS chat')" :title="t('Close LifeOS chat')" @click="dialog?.close()">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -199,18 +248,20 @@ async function decide(apply: boolean) {
     </header>
     <AiSwitcher class="ac-model" feature="chat" :t="t" :disabled="busy || !!proposal" @changed="show()"/>
     <div ref="centre" class="ac-centre">
-      <section v-if="!messages.length" class="ac-intro">
+      <ChatHistory v-if="browsing" :t="t" :current="conversation" :disabled="blocked" @open="openSaved" @deleted="forget"/>
+      <section v-if="!browsing && !messages.length" class="ac-intro">
         <p class="ac-intro-copy">{{ t('Describe what you need. Your message goes to your AI provider. Changes require confirmation.') }}</p>
         <div class="ac-chips">
           <button v-for="[label, prompt] in chips" :key="label" type="button" class="ac-chip"
             :disabled="blocked" @click="fill(prompt)">{{ t(label) }}</button>
         </div>
       </section>
-      <div class="ac-transcript" role="log" aria-live="polite" :aria-label="t('Conversation')">
+      <div v-show="!browsing" class="ac-transcript" role="log" aria-live="polite" :aria-label="t('Conversation')">
         <article v-for="message in messages" :key="message.id" class="ac-message" :class="'ac-' + message.kind">
           <span class="ac-speaker">{{ message.kind === 'user' ? t('You') : 'LifeOS' }}</span>
           <p class="ac-bubble" dir="auto">{{ message.text }}</p>
           <small v-if="message.partial" class="ac-partial">{{ t('Partial answer: this question reached its limit.') }}</small>
+          <ChatHandoffs v-if="message.handoffs?.length" :links="message.handoffs" :t="t" @leave="dialog?.close()"/>
         </article>
       </div>
       <section v-if="proposal" ref="proposalNode" class="ac-proposal" tabindex="-1">

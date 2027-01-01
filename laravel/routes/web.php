@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use LifeOS\Http\Controllers\AgentTokensController;
 use LifeOS\Http\Controllers\ApiController;
 use LifeOS\Http\Controllers\AssistantChatController;
+use LifeOS\Http\Controllers\AssistantChatsController;
 use LifeOS\Http\Controllers\AssetController;
 use LifeOS\Http\Controllers\AttachmentsController;
 use LifeOS\Http\Controllers\AuthController;
@@ -51,6 +52,7 @@ Route::middleware(BrowserAccount::class)->group(function (): void {
     Route::any('/notepad-history.php', NotepadHistoryController::class);
     Route::any('/notepad-shares.php', NotepadSharesController::class);
     Route::any('/todo-handoffs.php', TodoHandoffsController::class);
+    Route::any('/assistant-chats.php', AssistantChatsController::class);
     Route::any('/todo-plans.php', TodoPlansController::class);
     Route::any('/users.php', UsersController::class);
     Route::any('/weather.php', WeatherController::class);

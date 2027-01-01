@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-const LIFE_OS_SCHEMA_VERSION = 11;
+const LIFE_OS_SCHEMA_VERSION = 12;
 
 function life_os_schema_version(PDO $db): int {
     try { return (int) $db->query('SELECT MAX(version) FROM schema_migrations')->fetchColumn(); }
@@ -23,7 +23,7 @@ function life_os_migrate(PDO $db): int {
         $db->exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INT UNSIGNED PRIMARY KEY, applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB');
         $current = life_os_schema_version($db);
         $applied = 0;
-        foreach ([1 => 'life_os_schema_initial', 2 => 'life_os_schema_upgrade', 3 => 'life_os_schema_users', 4 => 'life_os_schema_mail', 5 => 'life_os_schema_notepad_history', 6 => 'life_os_schema_account_owner', 7 => 'life_os_schema_notepad_shares', 8 => 'life_os_schema_ai_connections', 9 => 'life_os_schema_todo_plans', 10 => 'life_os_schema_agent_tokens', 11 => 'life_os_schema_todo_handoffs'] as $version => $migration) {
+        foreach ([1 => 'life_os_schema_initial', 2 => 'life_os_schema_upgrade', 3 => 'life_os_schema_users', 4 => 'life_os_schema_mail', 5 => 'life_os_schema_notepad_history', 6 => 'life_os_schema_account_owner', 7 => 'life_os_schema_notepad_shares', 8 => 'life_os_schema_ai_connections', 9 => 'life_os_schema_todo_plans', 10 => 'life_os_schema_agent_tokens', 11 => 'life_os_schema_todo_handoffs', 12 => 'life_os_schema_chat_conversations'] as $version => $migration) {
             if ($version <= $current) continue;
             $migration($db);
             $db->prepare('INSERT INTO schema_migrations (version) VALUES (?)')->execute([$version]);
@@ -415,5 +415,32 @@ function life_os_schema_todo_handoffs(PDO $db): void
         content TEXT NOT NULL,
         created_at BIGINT UNSIGNED NOT NULL,
         INDEX idx_todo_activity (user_id, todo_id, id)
+    ) $options");
+}
+
+/** Saved chats. model_key says which provider and model a message went to. */
+function life_os_schema_chat_conversations(PDO $db): void
+{
+    $options = 'ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin';
+    $db->exec("CREATE TABLE IF NOT EXISTS chat_conversations (
+        user_id INT UNSIGNED NOT NULL,
+        id CHAR(36) NOT NULL,
+        title VARCHAR(80) NOT NULL,
+        created_at BIGINT UNSIGNED NOT NULL,
+        updated_at BIGINT UNSIGNED NOT NULL,
+        PRIMARY KEY (user_id, id),
+        INDEX idx_chat_conversations (user_id, updated_at)
+    ) $options");
+    $db->exec("CREATE TABLE IF NOT EXISTS chat_messages (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        user_id INT UNSIGNED NOT NULL,
+        conversation_id CHAR(36) NOT NULL,
+        role ENUM('user','assistant') NOT NULL,
+        content TEXT NOT NULL,
+        partial TINYINT(1) NOT NULL DEFAULT 0,
+        handoffs TEXT NULL,
+        model_key CHAR(64) NOT NULL,
+        created_at BIGINT UNSIGNED NOT NULL,
+        INDEX idx_chat_messages (user_id, conversation_id, id)
     ) $options");
 }

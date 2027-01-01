@@ -1,3 +1,4 @@
+import type { HandoffLink } from './chat-history'
 import { announceHandoffs } from './spa/handoffs'
 
 const KEYS = ['edi_todos_v1', 'edi_goals_v1', 'daramd_periods_v1', 'edi_notes_v1', 'edi_notepad_v1'] as const
@@ -21,8 +22,8 @@ export type Translate = (message: string, params?: Record<string, string>) => st
 /** What is on screen. The server checks it and reads the record itself. */
 export type View = { page: string; id?: string }
 export interface Chat {
-  message(text: string, view?: View): Promise<{ reply: string; proposal: Proposal | null; partial?: boolean }>
-  decide(apply: boolean, proposal: Proposal): Promise<string>
+  message(text: string, view?: View, conversation?: string): Promise<{ reply: string; proposal: Proposal | null; partial?: boolean; conversation?: string }>
+  decide(apply: boolean, proposal: Proposal): Promise<{ reply: string; handoffs: HandoffLink[] }>
 }
 export class ChatResponseError extends Error {
   constructor(message: string, readonly status: number) { super(message) }
@@ -45,7 +46,7 @@ export function createChat(
   const unreachable = () => t('Could not reach LifeOS. Try again.')
   async function post(
     action: 'message' | 'apply' | 'cancel', body: Record<string, unknown>, csrf?: string,
-  ): Promise<{ reply: string; updates?: unknown; proposal?: unknown; habitsChanged?: unknown; handoffsChanged?: unknown; partial?: unknown }> {
+  ): Promise<{ reply: string; updates?: unknown; proposal?: unknown; habitsChanged?: unknown; handoffs?: unknown; partial?: unknown; conversation?: unknown }> {
     const token = csrf ?? await store.csrfToken()
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), action==='message'?315000:15000)
@@ -64,21 +65,22 @@ export function createChat(
     } finally { clearTimeout(timeout) }
   }
   return {
-    async message(text, view) {
+    async message(text, view, conversation) {
       await store.flush?.()
-      const data = await post('message', view ? { message: text, view } : { message: text })
+      const data = await post('message', { message: text, ...(view && { view }), ...(conversation && { conversation }) })
       const proposal = proposalFrom(data.proposal)
       if (data.proposal != null && !proposal) throw new Error(t('This change could not be prepared. Send the request again.'))
-      return { reply: data.reply, proposal, partial: data.partial === true }
+      return { reply: data.reply, proposal, partial: data.partial === true, ...(typeof data.conversation === 'string' && { conversation: data.conversation }) }
     },
     async decide(apply, proposal) {
-      if (!apply) return (await post('cancel', { id: proposal.id })).reply
+      if (!apply) return { reply: (await post('cancel', { id: proposal.id })).reply, handoffs: [] }
 
       // Changes outside the saved documents are announced, so open pages read them again.
       const announce = (result: Awaited<ReturnType<typeof post>>) => {
         if (result.habitsChanged === true) window.dispatchEvent(new Event('lifeos-habits-change'))
-        if (result.handoffsChanged === true) announceHandoffs()
-        return result.reply
+        const handoffs = Array.isArray(result.handoffs) ? result.handoffs as HandoffLink[] : []
+        if (handoffs.length) announceHandoffs()
+        return { reply: result.reply, handoffs }
       }
       if (!proposal.keys.length) return announce(await post('apply', { id: proposal.id, revisions: {} }))
       let confirmed: Awaited<ReturnType<typeof post>> | undefined

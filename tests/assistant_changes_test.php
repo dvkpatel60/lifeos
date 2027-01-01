@@ -11,6 +11,7 @@ $db->exec("CREATE TABLE habits (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL
 $db->exec('CREATE TABLE habit_logs (id INTEGER PRIMARY KEY, user_id INTEGER, habit_id INTEGER, log_date TEXT, done INTEGER, created_at TEXT, UNIQUE (habit_id, log_date))');
 $db->exec('CREATE TABLE todo_handoffs (user_id INTEGER, todo_id TEXT, state TEXT, purpose TEXT, title TEXT, why TEXT, question TEXT, suggested_answer TEXT, agent_name TEXT, claim_id TEXT, claim_expires_at INTEGER, updated_at INTEGER, PRIMARY KEY (user_id, todo_id))');
 $db->exec('CREATE TABLE todo_activity (id INTEGER PRIMARY KEY, user_id INTEGER, todo_id TEXT, author TEXT, agent_name TEXT, kind TEXT, content TEXT, created_at INTEGER)');
+$db->exec('CREATE TABLE agent_tokens (id TEXT, user_id INTEGER, name TEXT, expires_at INTEGER, revoked_at INTEGER)');
 $db->exec("INSERT INTO habits (id, user_id, name) VALUES (1, 1, 'Read'), (2, 2, 'Theirs')");
 $GLOBALS['life_os_request_user_id'] = 1;
 $store = new StateStore($db);
@@ -43,9 +44,14 @@ $pending = $prepare(['action' => 'add_task', 'title' => 'Call bank', 'due' => '2
 check($all() === $before, 'The preview writes nothing');
 $proposal = assistant_proposal($pending);
 check($proposal['keys'] === [ASSISTANT_TODOS, GOALS_KEY, NOTES_KEY] && count($proposal['changes']) === 7, 'One line per change');
+check(str_contains($proposal['changes'][1], 'No agent is connected yet'), 'The preview says when nobody can pick it up');
+$db->exec("INSERT INTO agent_tokens VALUES ('x', 1, 'Revoked', 99999999999999, 1), ('y', 1, 'Old', 1, NULL), ('z', 2, 'Theirs', 99999999999999, NULL)");
+check($dated(static fn () => assistant_agents_connected($db)) === 0, 'Only a working token of this account counts');
+$db->exec("INSERT INTO agent_tokens VALUES ('w', 1, 'Mine', 99999999999999, NULL)");
+check(!str_contains(assistant_proposal($prepare(['action' => 'plan_todo', 'id' => 'tax']))['changes'][0], 'No agent'), 'With an agent there is no warning');
 check(str_contains($proposal['changes'][0], 'Due: 2027-02-01') && str_contains($proposal['changes'][2], "• Find slips\n• Send form") && str_contains($proposal['changes'][5], "Which day?\nAnswer: Friday"), 'The preview shows the details');
 $result = $apply(json_decode(json_encode($pending), true));
-check($result['reply'] === 'All 7 changes were saved.' && $result['habitsChanged'] && $result['handoffsChanged'], 'Everything is reported');
+check($result['reply'] === 'All 7 changes were saved.' && $result['habitsChanged'] && array_column($result['handoffs'], 'title') === ['Call bank', 'Book dentist'], 'Everything is reported');
 $added = array_values(array_filter($tasks(), static fn ($task) => $task['title'] === 'Call bank'))[0];
 $states = $db->query('SELECT todo_id, state, purpose FROM todo_handoffs WHERE user_id = 1')->fetchAll(PDO::FETCH_UNIQUE);
 check($states[$added['id']] === ['state' => 'ready', 'purpose' => 'plan'] && $states['asked']['state'] === 'ready', 'A new to-do is queued, and the question is answered');

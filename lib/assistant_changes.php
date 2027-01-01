@@ -155,7 +155,7 @@ function assistant_describe_handoff(PDO $db, array $document, array $intent): ar
     $row = handoff_row($db, $task['id']);
     $state = $row['state'] ?? null;
     // Confirming applies to exactly the state, and the question, shown in the preview.
-    $seen = ['id' => $task['id'], 'state' => $state, 'updated_at' => $row === null ? null : (int) $row['updated_at']];
+    $seen = ['id' => $task['id'], 'title' => $task['title'], 'state' => $state, 'updated_at' => $row === null ? null : (int) $row['updated_at']];
     if ($intent['action'] === 'answer_agent') {
         if (!in_array($state, ['needs_input', 'done'], true)) throw assistant_no_match('No agent is waiting for an answer about this to-do.');
         $answer = api_text($intent['body'] ?? '', 'body', 2000, true);
@@ -166,7 +166,12 @@ function assistant_describe_handoff(PDO $db, array $document, array $intent): ar
     if ($state === 'needs_input') throw assistant_no_match('An agent is waiting for an answer about this to-do. Use answer_agent.');
     $plan = $intent['action'] === 'plan_todo';
     return ['type' => 'hand_off', 'input' => $seen + ['purpose' => $plan ? 'plan' : 'work'],
-        'label' => $plan ? "Ask an agent to plan “{$task['title']}”" : "Hand “{$task['title']}” to an agent", 'saved' => 'Queued for an agent.'];
+        'label' => ($plan ? "Ask an agent to plan “{$task['title']}”" : "Hand “{$task['title']}” to an agent") . (assistant_agents_connected($db) ? '' : "\nNo agent is connected yet, so it will wait. Connect one in Settings, Agents."), 'saved' => 'Queued for an agent.'];
+}
+
+function assistant_agents_connected(PDO $db): int
+{
+    return (int) todo_select($db, 'SELECT COUNT(*) AS total FROM agent_tokens WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?', [api_now()])[0]['total'];
 }
 
 function assistant_describe_habit(PDO $db, array $intent): array
@@ -324,8 +329,9 @@ function assistant_apply(PDO $db, StateStore $store, array $pending, array $seen
         $updates[$key] = ['value' => $raw, 'revision' => hash('sha256', $raw)];
     }
     $types = array_column($pending['changes'], 'type');
+    $handoffs = array_filter($pending['changes'], static fn ($change) => in_array($change['type'], ['hand_off', 'answer_agent'], true));
     return ['reply' => count($types) === 1 ? $pending['changes'][0]['saved'] : 'All ' . count($types) . ' changes were saved.', 'updates' => (object) $updates,
-        'habitsChanged' => in_array('habit', $types, true), 'handoffsChanged' => (bool) array_intersect($types, ['hand_off', 'answer_agent'])];
+        'habitsChanged' => in_array('habit', $types, true), 'handoffs' => array_values(array_map(static fn ($change) => ['id' => $change['input']['id'], 'title' => $change['input']['title']], $handoffs))];
 }
 
 /** The changes that are not part of a saved document. */
