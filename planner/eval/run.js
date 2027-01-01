@@ -1,5 +1,5 @@
 // Measures whether the brief makes plans better, with made-up todos. Your own todos are not read.
-// It uses the AI provider and the monthly limit in LifeOS, Settings, Planner. Start small: npm run eval -- --limit 5
+// It uses the AI provider and the monthly limit in LifeOS, Settings, AI features. Start small: npm run eval -- --limit 5
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createClient } from '../../mcp/src/client.js'
@@ -19,7 +19,7 @@ try {
   const client = createClient({ baseUrl: config.baseUrl, token: config.token, timeoutMs: 120000 })
   const planner = () => client.request('GET', '/todo-agent/planner')
   const { state: ready, spent: before } = await planner()
-  if (ready !== 'ready') throw new Error(`The planner is not ready (${ready}). See LifeOS, Settings, Planner.`)
+  if (ready !== 'ready') throw new Error(`The planner is not ready (${ready}). See LifeOS, Settings, AI features.`)
   const file = join(config.stateDir, 'eval.jsonl')
   const done = existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : []
   const ask = createModel({ client, isStopped: () => stop.signal.aborted || state.stopRequested(), signal: stop.signal })

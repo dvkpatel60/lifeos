@@ -239,6 +239,50 @@ def chat(app):
     return [measured("actions", manual.actions, helped.actions), measured("characters typed", manual.typed, helped.typed)]
 
 
+def set_amount(app, css, value):
+    """An amount is saved when the field is left."""
+    app.type(css, value, enter=True)
+    app.until(lambda: app.find(css).is_enabled() and not app.all("#ai-features .status.error"), css + " to be saved")
+
+
+def ai_controls(app):
+    """See on one page what may use AI, cap what it all costs, and switch one feature off."""
+    app.call("/finance-analysis.php", "POST", {"action": "save", "provider": "openai_compatible", "key": "", "model": "played", "baseUrl": "http://localhost:11434/v1"})
+    spent = lambda ai: [ai["features"]["chat"]["spent"], ai["connections"][0]["spent"]]
+    before = app.call("/finance-analysis.php")
+    connection = before["connections"][0]["id"]
+    app.call("/finance-analysis.php", "POST", {"action": "price", "id": connection, "model": "played", "input": 1, "output": 4})
+
+    def cap():
+        app.fresh("settings")
+        app.type(f"#aiProviderLimit-{connection}", "0.01", enter=True)
+        app.find("[data-feature=chat] .paused", "too little is left")
+
+    capped = app.measure(cap)
+    app.shot("ai-controls")
+    expect([item.text for item in app.all("#ai-features h3")], ["Chat", "Email summary", "Finance suggestions", "Planner"], "features on the page")
+    app.fresh("todo")
+    app.click(".ac-launch")
+    app.type(".ac-input", "What is open?")
+    app.click(".ac-send")
+    app.until(lambda: "monthly limit" in app.find("[data-lifeos-chat]").text, "chat to say why it stopped")
+    # Chrome logs the refusal as an error; it is what this scenario asks for.
+    holds(all("409" in error for error in app.page_errors()), "Only the limit may be refused")
+    expect(spent(app.call("/finance-analysis.php")), spent(before), "what was spent past the limit")
+
+    def switch_off():
+        app.fresh("settings")
+        app.click("[data-feature=chat] .switch")
+        app.gone("[data-feature=chat] .feature-body")
+
+    off = app.measure(switch_off)
+    app.gone(".ac-launch")
+    app.fresh("todo")
+    app.find("#quickTitle")
+    app.gone(".ac-launch")
+    return [counted("places to look to see what uses AI", 4, 1), cost("actions to cap one provider", capped.actions), cost("actions to switch a feature off", off.actions)]
+
+
 def planner(app):
     """Connect the planner with the saved AI provider, get a plan from it, and let the monthly limit stop it."""
     app.call("/finance-analysis.php", "POST", {"action": "save", "provider": "openai_compatible", "key": "", "model": "played", "baseUrl": "http://localhost:11434/v1"})
@@ -249,11 +293,10 @@ def planner(app):
         app.type("#agentName", "Planner")
         app.choose("#agentAccess", "Plan with your AI (for the planner)")
         app.click("#agents form button[type=submit]")
-        app.type("#plannerLimit", "2")
-        app.type("#plannerPriceInput", "1")
-        app.type("#plannerPriceOutput", "4")
-        app.click("#planner button[type=submit]")
-        app.find("#planner .state", "Planning is on.")
+        app.click("[data-feature=planner] .switch")
+        set_amount(app, "#aiLimit-planner", "2")
+        set_amount(app, "#aiPriceInput-planner", "1")
+        set_amount(app, "#aiPriceOutput-planner", "4")
 
     def ask_for_plan():
         app.fresh("todo")
@@ -275,14 +318,14 @@ def planner(app):
     app.shot("planner-plan")
 
     # Four answers of 1,000 and 500 tokens, at 1 and 4 dollars per million.
-    settings = app.call("/planner-settings.php")["data"]
-    expect([settings["state"], round(settings["spent"], 6)], ["ready", 0.012], "what the plan cost")
-    app.call("/planner-settings.php", "POST", {"enabled": True, **{key: settings[key] for key in ("connection", "model", "price_input", "price_output")}, "limit": 0.01})
+    use = app.call("/finance-analysis.php")["features"]["planner"]
+    expect([use["state"], round(use["spent"], 6)], ["ready", 0.012], "what the plan cost")
+    app.call("/finance-analysis.php", "POST", {"action": "feature", "feature": "planner", "limit": 0.01})
     holds("limit" in run_planner(app, token), "The monthly limit did not stop the planner")
     app.fresh("settings")
-    app.find("#planner .state", "Paused")
-    app.click("#planner button", "Turn off")
-    app.find("#planner .state", "Planning is off.")
+    app.find("[data-feature=planner] .paused", "too little is left")
+    app.click("[data-feature=planner] .switch")
+    app.gone("[data-feature=planner] .feature-body")
     holds("Planning is off" in run_planner(app, token), "Turning planning off did not stop the planner")
     return [cost("actions to set up once", setup.actions), cost("actions to ask for a plan", helped.actions)]
 
@@ -537,7 +580,7 @@ def undo(app):
 
 
 SCENARIOS = {
-    "Now": now_view, "Plan": plan_panel, "Agents": hand_off, "Chat": chat, "Planner": planner, "Alerts": alerts, "Calendar": calendar, "Overview": overview,
+    "Now": now_view, "Plan": plan_panel, "Agents": hand_off, "Chat": chat, "Planner": planner, "AI features": ai_controls, "Alerts": alerts, "Calendar": calendar, "Overview": overview,
     "Finance": finance, "Goals and habits": goals_and_habits, "Kanban": kanban, "Notepad": notepad, "Growth review": growth,
     "Time log": time_log, "Undo": undo,
 }

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import AgentSettings from './AgentSettings.vue'
+import AiFeatures from './AiFeatures.vue'
 import AiSettings from './AiSettings.vue'
-import PlannerSettings from './PlannerSettings.vue'
-import { featureAi } from './workspace-ai'
+import { featureAi, featureOn } from './workspace-ai'
 import { ref } from 'vue'
 import { useSettings } from './useSettings'
 
@@ -28,8 +28,8 @@ const { hasDraft, t, number, view, sections, travel, theme, preferences, waiting
         <div class="preference-row"><div><h3>Due-date notifications</h3><p id="dueNotifyHint">{{ t(!notify.supported ? 'This browser does not support notifications.' : notify.blocked ? 'Notifications are blocked for this site. Allow them in your browser settings to turn this on.' : 'Get a browser notification when a Kanban card, goal deadline or payment is due. Applies to this device while LifeOS is open.') }}</p></div><button type="button" class="secondary" id="dueNotifyToggle" :hidden="!notify.supported" :disabled="!notify.ready || notify.blocked || notify.busy" @click="toggleNotify">{{ t(notify.enabled ? 'Turn off' : 'Turn on') }}</button></div><p class="status" id="preferenceMessage" :class="messages.preference?.kind" role="status" aria-live="polite">{{ messages.preference?.text }}</p>
       </section>
       <AiSettings v-if="active" :t="t" :number="number" />
+      <AiFeatures v-if="active" :t="t" :number="number" />
       <AgentSettings v-if="active" :t="t" :number="number" />
-      <PlannerSettings v-if="active" :t="t" :number="number" />
       <section class="settings-card" id="email" aria-labelledby="emailTitle"><header class="section-heading"><span class="section-number" aria-hidden="true">02</span><div><h2 id="emailTitle">Email summary</h2><p>Your recent inbox and a daily summary on the Overview.</p></div></header>
         <form id="mailForm" autocomplete="off" novalidate @submit.prevent="saveMail">
           <h3 class="form-subhead">Mailbox</h3>
@@ -37,7 +37,7 @@ const { hasDraft, t, number, view, sections, travel, theme, preferences, waiting
           <label for="imapPassword">App password <span class="optional" id="imapPasswordSaved" :hidden="!mailbox?.imap.hasPassword || mailbox.imap.host !== mail.host.trim().toLowerCase() || mailbox.imap.user !== mail.username.trim()">saved · leave blank to keep</span></label><input id="imapPassword" v-model="mail.password" type="password" maxlength="500" autocomplete="new-password">
           <p class="hint">Use an app password, not your normal password. For Gmail, turn on 2-Step Verification, then create one at <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">myaccount.google.com/apppasswords</a>. LifeOS only reads your inbox: it never sends, deletes or marks mail as read.</p>
           <h3 class="form-subhead">AI summary</h3>
-          <p class="hint" id="mailAi">{{ featureAi('mail')?.model ? t('Once a day, the last 24 hours of email is sent to your AI provider to write the summary. Current model: {model}.', { model: featureAi('mail')!.model }) : t('Choose an AI provider to get a daily summary.') }} <a href="#workspace-ai" @click.prevent="travel('workspace-ai')">{{ t('AI settings') }}</a></p>
+          <p class="hint" id="mailAi">{{ featureAi('mail')?.enabled===false ? t('The daily summary is switched off under AI features.') : featureOn('mail') ? t('Once a day, the last 24 hours of email is sent to your AI provider to write the summary. Current model: {model}.', { model: featureAi('mail')!.model }) : t('Choose an AI provider to get a daily summary.') }} <a href="#ai-features" @click.prevent="travel('ai-features')">{{ t('AI features') }}</a></p>
           <div class="form-footer"><p class="status" id="mailMessage" :class="messages.mail?.kind" role="status" aria-live="polite">{{ messages.mail?.text }}</p><div class="footer-actions"><button type="button" class="secondary" id="mailDisconnect" :hidden="!mailbox?.connected" :disabled="mail.busy" @click="disconnectMail">Disconnect</button><button class="primary" id="mailSave" type="submit" :disabled="!mailbox || mail.busy">{{ t(mailbox?.connected ? 'Save' : 'Connect') }}</button></div></div>
         </form>
       </section>

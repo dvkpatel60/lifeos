@@ -17,7 +17,7 @@ require_once __DIR__ . '/ai_client.php';
 function ai_tool_step(array $config, string $system, array $messages, array $tools, bool $mustAnswer = false, ?callable $http = null): array
 {
     $model = ai_model_id($config['model']);
-    $arguments = [$config, $model, $system, $messages, $tools, $mustAnswer, $http ?? 'ai_http'];
+    $arguments = [$config, $model, $system, $messages, $tools, $mustAnswer, $http ?? $config['send'] ?? 'ai_http'];
     $step = match ($config['provider']) {
         'anthropic' => ai_tool_step_anthropic(...$arguments),
         'gemini' => ai_tool_step_gemini(...$arguments),

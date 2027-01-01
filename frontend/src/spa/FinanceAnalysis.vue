@@ -3,7 +3,7 @@ import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import type { incomeTrend } from './finance-analysis'
 import FinanceIcon from './FinanceIcon.vue'
 import AiSwitcher from './AiSwitcher.vue'
-import { aiConfig, featureAi, postAi } from './workspace-ai'
+import { featureAi, featureOn, postAi } from './workspace-ai'
 import type { LedgerSnapshot, ledgerSummary } from './finance-ledger'
 
 const props = defineProps<{trend?:ReturnType<typeof incomeTrend>; snapshot:LedgerSnapshot; summary:ReturnType<typeof ledgerSummary>; t:(key:string)=>string; number:(n:number)=>string}>()
@@ -45,9 +45,11 @@ const highlighted=ref(-1)
 const lifetime=new AbortController()
 onBeforeUnmount(()=>lifetime.abort())
 const ai=computed(()=>featureAi('finance'))
-watch([()=>props.snapshot,aiConfig],()=>{ advice.value=''; error.value=''; highlighted.value=-1 })
+// What was spent changes all the time; only another provider or model makes the advice outdated.
+const source=computed(()=>JSON.stringify([ai.value?.provider,ai.value?.baseUrl,ai.value?.model]))
+watch([()=>props.snapshot,source],()=>{ advice.value=''; error.value=''; highlighted.value=-1 })
 async function suggest(){
-  const config=aiConfig.value
+  const asked=source.value
   const chosen=ai.value
   if(!chosen?.model || busy.value)return
   const current=props.snapshot
@@ -57,7 +59,7 @@ async function suggest(){
     const {income,spent,balance,budget,cappedSpent}=props.summary
     const summary={periodCount:current.periods.length,currency:current.currency,income,spent,balance,cappedBudget:budget,cappedSpent,categories:rows.value.slice(0,20)}
     const data=await postAi<{text:string}>({action:'suggest',provider:chosen.provider,baseUrl:chosen.baseUrl,model:chosen.model,summary,language:document.documentElement.lang.split('-')[0]},lifetime.signal)
-    if(current===props.snapshot && config===aiConfig.value) advice.value=data.text
+    if(current===props.snapshot && asked===source.value) advice.value=data.text
   } catch(reason) {
     error.value=(reason as Error).message||props.t('Check the API address, key and model.')
   } finally {busy.value=false}
@@ -109,7 +111,7 @@ async function suggest(){
         </div>
       </article>
     </div>
-    <article v-if="ai?.model" :class="{'screen-only':!advice}">
+    <article v-if="ai&&featureOn('finance')" :class="{'screen-only':!advice}">
       <div class="fa-line"><h3><FinanceIcon glyph="spark" :size="19"/> {{ t('AI suggestions') }}</h3></div>
       <div class="screen-only">
         <p>{{ t('Generate sends totals, currency and up to 20 category names, amounts and limits to the selected provider.') }}</p>

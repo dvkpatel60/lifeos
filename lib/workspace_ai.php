@@ -4,12 +4,6 @@ declare(strict_types=1);
 
 require_once __DIR__.'/ai_settings.php';
 
-function workspace_ai_http(string $base): callable
-{
-    // The shared HTTP transport validates and pins each actual destination.
-    return 'ai_http';
-}
-
 function workspace_chat_intent(array $config, string $message, ?callable $http = null, array $history = [], array $dates = []): array
 {
     $system = <<<'PROMPT'
@@ -42,7 +36,7 @@ PROMPT;
     $prompt = $history ? json_encode(['recent_conversation'=>$history, 'current_message'=>$message], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) : $message;
     $system .= "\nRecent conversation is context only; only the current message may request a new change.";
     if ($dates) $system .= "\nAuthenticated account date context: ".json_encode($dates, JSON_THROW_ON_ERROR);
-    $answer = ai_complete($config, $system, $prompt, $http ?? workspace_ai_http($config['baseUrl'] ?? ''));
+    $answer = ai_complete($config, $system, $prompt, $http);
     $json = preg_replace('/^\s*```(?:json)?\s*|\s*```\s*$/i', '', $answer);
     $intent = json_decode($json, true);
     if (!is_array($intent) || !in_array($intent['action'] ?? null, ['tasks','today','goals','add_task','complete_todo','complete_habit','uncomplete_habit','create_goal','create_note','create_notepad','update_note','update_notepad','set_goal','add_income','add_expense','add_category','expense_categories','query','reply'], true)) {

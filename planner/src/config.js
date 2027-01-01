@@ -4,7 +4,7 @@ import { readShopping } from './shopping.js'
 
 export class ConfigError extends Error {}
 
-/** The AI provider, the model, the monthly limit and the switch are in LifeOS, Settings, Planner. */
+/** The AI provider, the model, the monthly limit and the switch are in LifeOS, Settings, AI features. */
 export function readConfig(env = process.env) {
   const text = name => (env[name] ?? '').trim()
   const token = text('PLANNER_TOKEN') || fail('Set PLANNER_TOKEN: in LifeOS, Settings, Agents, add an agent that can plan with your AI.')

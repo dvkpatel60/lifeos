@@ -93,7 +93,7 @@ test('a bad answer gets one correction, then the claim is released with a note',
 })
 
 test('LifeOS decides whether a plan may start', async () => {
-  for (const ready of ['off', 'no_provider', 'limit']) {
+  for (const ready of ['off', 'no_provider', 'needs_price', 'no_price', 'limit']) {
     const client = lifeos({ planner: { state: ready } })
     assert.equal(await run(client, provider()), ready)
     assert.deepEqual(client.calls, [], 'no todo is read or claimed')
@@ -101,7 +101,7 @@ test('LifeOS decides whether a plan may start', async () => {
 })
 
 test('reaching the limit or being switched off in the middle does not blame the todo', async () => {
-  for (const [code, kind] of [['planner_limit', BudgetError], ['planner_off', StoppedError], ['planner_unavailable', StoppedError]]) {
+  for (const [code, kind] of [['ai_limit', BudgetError], ['ai_off', StoppedError], ['ai_price_missing', StoppedError], ['planner_unavailable', StoppedError]]) {
     const client = lifeos()
     assert.equal(await run(client, provider(answers.triage, { code, message: 'Why it stopped.' })), 'released')
     assert.equal(client.calls.at(-1)[1].note, 'Why it stopped.')

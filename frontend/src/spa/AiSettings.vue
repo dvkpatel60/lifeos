@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
-import { OPENROUTER, aiConfig, connectionName, loadAi, postAi, updateAi, type AiConfig, type AiConnection, type AiModel } from './workspace-ai'
+import { OPENROUTER, aiConfig, money, connectionName, loadAi, postAi, updateAi, type AiConfig, type AiConnection, type AiModel } from './workspace-ai'
+import AiAmount from './AiAmount.vue'
 import AiModelPicker from './AiModelPicker.vue'
 import FinanceIcon from './FinanceIcon.vue'
 
@@ -67,13 +68,17 @@ async function request(action:string,details:object={}){
     }
     updateAi(data)
     show(data)
-    if(action!=='remove') notice.value=props.t('Now using {name}.',{name:connectionName(data)})
+    if(action==='save'||action==='use') notice.value=props.t('Now using {name}.',{name:connectionName(data)})
   } catch(reason) {
-    error.value=action==='models'&&(reason as Error).message||props.t(action==='load'?'Could not load AI settings.':action==='use'||action==='remove'?'Could not update AI settings. Reload and try again.':'Check the API address, key and model.')
+    error.value=action==='models'&&(reason as Error).message||props.t(action==='load'?'Could not load AI settings.':['use','remove','provider_limit'].includes(action)?'Could not update AI settings. Reload and try again.':'Check the API address, key and model.')
   } finally {busy.value=false}
 }
 const listModels=()=>request('models',{provider:provider.value,baseUrl:address.value,key:key.value})
 const save=()=>request('save',{provider:provider.value,baseUrl:address.value,key:key.value,model:model.value})
+async function saveLimit(connection:AiConnection,limit:number|null){
+  await request('provider_limit',{id:connection.id,limit})
+  return !error.value
+}
 function remove(connection:AiConnection){
   if(confirm(props.t('Remove {name}? Its saved key is deleted from LifeOS.',{name:connectionName(connection)}))) void request('remove',{id:connection.id})
 }
@@ -84,25 +89,27 @@ onMounted(()=>request('load'))
   <section class="settings-card" id="workspace-ai" aria-labelledby="workspaceAiTitle">
     <header class="section-heading">
       <span class="section-number"><FinanceIcon glyph="spark" :size="20"/></span>
-      <div><h2 id="workspaceAiTitle">{{ t('AI settings') }}</h2>
-      <p>{{ t('Connect one or more AI providers and choose which one LifeOS uses. Chat, Finance and email can each use a different one.') }}</p></div>
+      <div><h2 id="workspaceAiTitle">{{ t('AI providers') }}</h2>
+      <p>{{ t('Connect one or more AI providers and choose the default one. Each AI feature can use a different one.') }}</p></div>
     </header>
-    <p class="hint">{{ t('Chat messages, requested financial summaries and the last day of email for your daily summary go to the provider in use, or to the one you pick in each feature. Keys are stored encrypted on this server and are never shown again.') }}</p>
+    <p class="hint">{{ t('Keys are stored encrypted on this server and are never shown again. A monthly limit covers every feature that uses the provider, but only what LifeOS spends.') }}</p>
     <fieldset :disabled="busy||!csrf">
       <ul v-if="connections.length" class="connections" :aria-label="t('Connected providers')">
         <li v-for="c in connections" :key="c.id">
           <div class="connection-info">
-            <strong><bdi>{{ connectionName(c) }}</bdi> <span v-if="c.active" class="pill active">{{ t('In use') }}</span></strong>
+            <strong><bdi>{{ connectionName(c) }}</bdi> <span v-if="c.active" class="pill active">{{ t('Default') }}</span></strong>
             <small dir="ltr">{{ c.model }}</small>
+            <small v-if="c.spent||c.limit!=null||c.baseUrl===OPENROUTER">{{ t('{spent} used this month.',{spent:money(c.spent??0)}) }}</small>
           </div>
           <div class="connection-actions">
-            <button v-if="!c.active" type="button" class="secondary" :aria-label="t('Use {name}',{name:connectionName(c)})" @click="request('use',{id:c.id})">{{ t('Use') }}</button>
+            <button v-if="!c.active" type="button" class="secondary" :aria-label="t('Make {name} the default',{name:connectionName(c)})" @click="request('use',{id:c.id})">{{ t('Make default') }}</button>
             <button type="button" class="secondary" :aria-label="t('Edit {name}',{name:connectionName(c)})" @click="openForm(c)">{{ t('Edit') }}</button>
             <button type="button" class="secondary" :aria-label="t('Remove {name}',{name:connectionName(c)})" @click="remove(c)"><FinanceIcon glyph="trash" :size="16"/></button>
           </div>
+          <AiAmount class="connection-limit" :id="'aiProviderLimit-'+c.id" :label="t('Monthly limit (USD)')" :hint="t('No limit')" :value="c.limit??null" :save="limit=>saveLimit(c,limit)"/>
         </li>
       </ul>
-      <p v-if="connections.length&&!aiConfig?.model" class="hint">{{ t('No provider is in use. Choose one to turn chat and summaries back on.') }}</p>
+      <p v-if="connections.length&&!aiConfig?.model" class="hint">{{ t('No default provider is chosen. Features without their own choice are paused.') }}</p>
       <button v-if="!formOpen&&csrf" type="button" class="secondary add" @click="openForm()">+ {{ t('Add provider') }}</button>
       <div v-if="formOpen" class="connection-form" :class="{framed:connections.length}">
         <div class="form-grid">
@@ -133,7 +140,9 @@ button{display:inline-flex;align-items:center;justify-content:center;gap:8px}
 .form-grid select{margin-top:0}
 .connections{list-style:none;margin:16px 0 0;padding:0}
 .connections li{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 0;border-top:1px solid var(--border)}
-.connection-info{min-width:0}
+.connections li{flex-wrap:wrap}
+.connection-info{flex:1;min-width:0}
+.connection-limit{flex-basis:100%;max-width:240px}
 .connection-info strong{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px;font-weight:600;color:var(--text);overflow-wrap:anywhere}
 .connection-info small{display:block;margin-top:4px;font-size:12px;color:var(--text-tertiary);overflow-wrap:anywhere}
 .connection-actions{display:flex;gap:8px;flex-shrink:0}
@@ -141,5 +150,5 @@ button{display:inline-flex;align-items:center;justify-content:center;gap:8px}
 .framed{border-top:1px solid var(--border);padding-top:8px}
 .model-row{align-items:flex-start}
 .model-row>button{margin-top:44px}
-@media(max-width:760px){.connections li{flex-wrap:wrap}.model-row{align-items:stretch}.model-row>button{margin-top:0}}
+@media(max-width:760px){.connection-info{flex-basis:100%}.model-row{align-items:stretch}.model-row>button{margin-top:0}}
 </style>

@@ -15,6 +15,12 @@ const digest=shallowRef<Digest>()
 const mailbox=shallowRef<Message[]>()
 const summaryText=ref('')
 const summaryLink=ref('')
+const summaryOff=ref(false)
+const PAUSED:Record<string,string>={
+  needs_price:'Paused: enter the prices of this model. Its limit needs them.',
+  no_price:'Paused: this model has no fixed price, so its limit cannot be kept. Choose another model.',
+  limit:'Paused: too little is left of a monthly limit.',
+}
 const inboxText=ref('')
 const inboxLink=ref('')
 const busySummary=ref(false)
@@ -59,7 +65,7 @@ async function api<T>(query:string,body?:{action:'digest'}):Promise<T> {
 }
 function settingsLink(error:unknown){
   const code=(error as {code?:string})?.code
-  return code==='mail_secret_unreadable'||code==='ai_secret_unreadable'||code==='mail_ai_missing'||code==='mail_auth_failed'?'Open Settings':''
+  return code==='mail_secret_unreadable'||code==='ai_secret_unreadable'||code==='mail_ai_missing'||code==='ai_limit'||code==='ai_price_missing'||code==='mail_auth_failed'?'Open Settings':''
 }
 async function loadSummary(generate=false){
   if(!props.active||life.signal.aborted||!connected.value||busySummary.value)return
@@ -67,9 +73,12 @@ async function loadSummary(generate=false){
   if(generate){summaryText.value='Reading the last 24 hours of email and writing your summary…';summaryLink.value='';digest.value=undefined}
   let auto=false
   try{
-    const data=await api<{digest?:Digest;aiReady:boolean}>('view=digest',generate?{action:'digest'}:undefined)
+    const data=await api<{digest?:Digest;aiReady:boolean;aiState?:string}>('view=digest',generate?{action:'digest'}:undefined)
     if(life.signal.aborted||!connected.value)return
+    summaryOff.value=data.aiState==='off'
+    if(summaryOff.value){digest.value=undefined;return}
     if(!data.aiReady){digest.value=undefined;summaryText.value='Choose an AI provider and model to get a daily summary.';summaryLink.value='Set up in Settings';return}
+    if(!data.digest&&PAUSED[data.aiState??'']){digest.value=undefined;summaryText.value=PAUSED[data.aiState!];summaryLink.value='Open Settings';return}
     if(!data.digest){
       auto=!generate&&!autoRequested&&props.active
       digest.value=undefined;summaryText.value='No summary yet today.';summaryLink.value='';return
@@ -133,8 +142,8 @@ defineExpose({refresh})
 </script>
 <template>
 <details class="dash-disclosure"><summary>{{ t('Email & daily summary') }}</summary>
-<section class="dash-row two mail-row" :class="{'is-disconnected':!connected}" :aria-label="t('Email')">
-  <article class="dash-card mail-card">
+<section class="dash-row mail-row" :class="{two:!summaryOff,'is-disconnected':!connected}" :aria-label="t('Email')">
+  <article v-if="!summaryOff" class="dash-card mail-card">
     <div class="card-head"><div><span class="card-kicker">{{ t('EMAIL · LAST 24 HOURS') }}</span><h3 class="card-title">{{ t('Morning summary') }}</h3></div>
       <button type="button" class="mail-refresh" :class="{'is-spinning':busySummary}" data-mail-refresh="summary" :disabled="busySummary" :aria-label="t('Write a new summary')" :title="t('Write a new summary')" @click="loadSummary(true)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg></button>
     </div>

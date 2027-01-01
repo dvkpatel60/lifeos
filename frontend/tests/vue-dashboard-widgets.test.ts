@@ -112,3 +112,19 @@ test('Vue mail renders quiet read-only inbox and digest controls without treatin
     headers:{'X-CSRF-Token':'fixture-csrf'},body:JSON.stringify({action:'digest'}),
   }))
 })
+test.each([['off',null],['limit','Paused: too little is left of a monthly limit.']])('the email card never asks for a summary while it is %s',async(aiState,shown)=>{
+  const {root,mount}=setup()
+  const response=(body:unknown)=>({ok:true,json:async()=>body})
+  const fetcher=vi.fn(async(url:string,_options?:RequestInit)=>{
+    if(url.includes('view=settings'))return response({data:{connected:true}})
+    if(url.includes('view=inbox'))return response({data:{messages:[]}})
+    if(url.includes('view=digest'))return response({data:{digest:null,aiReady:true,aiState}})
+    throw Error('Unexpected mailbox request')
+  })
+  vi.stubGlobal('fetch',fetcher)
+  mount((await import('../src/spa/DashboardMail.vue')).default)
+  await vi.waitFor(()=>expect(fetcher.mock.calls.some(([url])=>url.includes('view=digest'))).toBe(true))
+  await vi.waitFor(()=>expect(root.querySelector('#mailInbox')?.textContent).toContain('Your inbox is empty.'))
+  await vi.waitFor(()=>shown?expect(root.querySelector('#mailSummary')?.textContent).toContain(shown):expect(root.querySelector('#mailSummary')).toBeNull())
+  expect(fetcher.mock.calls.some(([,options])=>options?.method==='POST')).toBe(false)
+})
