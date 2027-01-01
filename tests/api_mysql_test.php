@@ -6,7 +6,7 @@ $context = json_decode(file_get_contents(dirname(__DIR__) . '/.secrets/api-test-
 $directory = $context['directory'];
 if (!preg_match('/^lifeos_api_test_[a-f0-9]{12}$/D', basename($directory)) || realpath(dirname($directory)) !== realpath(sys_get_temp_dir())) throw new RuntimeException('Only a disposable fixture directory is allowed.');
 require $directory . '/db.php';
-require dirname(__DIR__) . '/lib/state_store.php';
+require_once $directory . '/lib/state_store.php';
 $db = life_os_db();
 $store = new StateStore($db);
 $db->exec("DELETE FROM app_state WHERE state_key = 'concurrency_fixture'");
