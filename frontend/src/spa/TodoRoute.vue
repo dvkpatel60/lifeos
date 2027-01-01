@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, reactive, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import TodoHabits from './TodoHabits.vue'
+import TodoPlan from './TodoPlan.vue'
 import TodoTaskRow from './TodoTaskRow.vue'
 import { avoidFriday, nextDue, REPEATS, type Repeat, inView, LIST_COLORS, normalize, sortTasks, splitNow, VIEWS, type Priority, type Sort, type Subtask, type Task } from './todo-model'
 import { reasonText, useTodoRanking } from './useTodoRanking'
+import type { Step } from './useTodoPlan'
 import { loadClassicScript } from './classic'
 import css from '../../../public_html/todo/static/style.css?raw'
 
@@ -276,6 +278,20 @@ function addSubtask() {
   task.subtasks.push({id:newId(),title,done:false})
   subtaskTitle.value=''; touch(task); edit()
 }
+/** Adds accepted plan steps as subtasks and reports whether they were saved. A step keeps its ID, so it is added once. */
+async function addSteps(id:string, steps:Step[]):Promise<boolean> {
+  const task=data.value.tasks.find(item=>item.id===id)
+  if (!task) return false
+  const existing=new Set(task.subtasks.map(sub=>sub.id))
+  const added=steps.filter(step=>!existing.has(step.id))
+  if (added.length) {
+    task.subtasks.push(...added.map(step=>({id:step.id,title:step.action,done:false})))
+    touch(task)
+  }
+  edit()
+  while (writing) await new Promise(resolve=>setTimeout(resolve,50))
+  return !dirty
+}
 function changeSubtask(sub:Subtask, content:Partial<Pick<Subtask,'title'|'done'>>) {
   const task=current.value
   if(!task || !task.subtasks.some(item=>item.id===sub.id)) return
@@ -543,6 +559,9 @@ onBeforeUnmount(()=>{disposed=true;lifetime.abort();clearTimeout(saveTimer);clea
             <select id="detailList" class="select" :value="current.listId??''" @change="changeDetail('listId',value($event)||null)"><option value="">{{t('Inbox')}}</option><option v-for="list in data.lists" :key="list.id" :value="list.id" dir="auto" data-i18n-skip>{{list.name}}</option></select>
           </label>
         </div>
+
+        <TodoPlan :key="current.id" :task-id="current.id" :stored="saveState==='saved'" :due="current.due" :subtasks="current.subtasks" :t="t" :num="num" :date-label="dueLabel"
+          :add-steps="steps=>addSteps(current!.id,steps)" @saved="isNow && refreshRanking()" @due="date=>changeDetail('due',date)"/>
 
         <section class="detail-block">
           <div class="detail-block-head">

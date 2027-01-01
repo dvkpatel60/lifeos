@@ -225,6 +225,39 @@ input[type="date"] { height: 34px; padding: 0 10px; border: 1px solid var(--bord
 .subtask-add input:focus-visible { outline: 0; }
 .subtask-add input::placeholder { color: var(--muted); }
 
+/* Plan: a proposal is tinted until it is accepted. */
+.plan { gap: 12px; }
+.plan:focus { outline: 0; }
+.plan:focus-visible { outline: 2px solid var(--accent); outline-offset: 6px; border-radius: 4px; }
+.plan-state { padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--text); font-size: 12px; font-weight: 600; }
+.plan-next { display: flex; flex-direction: column; gap: 4px; padding: 14px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface-3); }
+.plan-next strong { font-size: 16px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.plan-label { color: var(--text-secondary); font-size: 12px; }
+.plan-next dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; margin: 8px 0 0; font-size: 13px; line-height: 1.45; }
+.plan-next dt { color: var(--text-secondary); }
+.plan-next dd { margin: 0; overflow-wrap: anywhere; }
+.plan-later summary { padding: 6px 0; color: var(--text-secondary); font-size: 13px; font-weight: 600; cursor: pointer; }
+.plan-later summary:focus-visible, .rest-section summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.plan-later ol { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 0; padding-inline-start: 20px; font-size: 13px; }
+.plan-later li > span + span { margin-inline-start: 8px; color: var(--muted); white-space: nowrap; }
+.plan-due { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 0; font-size: 13px; }
+.plan-due a { margin-inline-start: 6px; }
+.plan a { color: var(--accent); overflow-wrap: anywhere; }
+.plan-sources { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.plan-sources li > span { margin-inline-start: 6px; color: var(--muted); font-size: 12px; }
+.plan-sources p { margin: 2px 0 0; color: var(--text-secondary); font-size: 12.5px; }
+.plan-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.plan-actions .ghost-btn { height: 36px; }
+.plan-actions button:disabled { opacity: .55; cursor: default; }
+.plan-note { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.plan-note.error { color: var(--danger); }
+.plan-edit { display: flex; flex-direction: column; gap: 8px; }
+.plan-edit-row { display: grid; grid-template-columns: minmax(0, 1fr) 76px auto; align-items: center; gap: 6px; }
+.plan-edit-row input, .plan-inputs input { min-width: 0; height: 38px; padding: 0 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-2); color: var(--text); font-size: 13px; }
+.plan-inputs { align-items: end; }
+.plan-inputs .field:last-child { grid-column: auto; }
+.plan-inputs .field > span { letter-spacing: 0; text-transform: none; }
+
 .detail-notes { width: 100%; min-height: 150px; padding: 11px 12px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface-2); color: var(--text); font-size: 13.5px; line-height: 1.55; resize: vertical; unicode-bidi: plaintext; }
 .detail-notes::placeholder { color: var(--muted); }
 .detail-notes:focus-visible { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
@@ -271,5 +304,5 @@ input[type="date"] { height: 34px; padding: 0 10px; border: 1px solid var(--bord
   .quick-add #quickDue, .quick-add #quickPriority { width: 100%; min-width: 0; height: 38px; font-size: 12.5px; }
   .quick-add .btn-primary { height: 38px; }
   .task-detail { inset: auto 0 0 0; width: 100%; max-height: 88vh; border-radius: 18px 18px 0 0; }
-  .detail-fields { grid-template-columns: 1fr; }
+  .detail-fields:not(.plan-inputs) { grid-template-columns: 1fr; }
 }

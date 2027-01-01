@@ -27,6 +27,7 @@ export const EXTRA_KEYS = [
   'Finding your location…',
   // Todo views and plan routes, shown through variables.
   'Now', 'What to do next, most urgent first.', 'Consider dropping', 'In LifeOS', 'Hand off', 'Only you',
+  'Little happens', 'Minor trouble', 'Significant trouble', 'Serious harm', 'Official date', 'Estimated date', 'Your date', 'Suggested date',
   'Location and timezone saved.',
   'Location saved. Choose your timezone from the list.',
   'Location cleared.',
