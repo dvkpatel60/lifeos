@@ -9,7 +9,13 @@ import { runOnce } from './worker.js'
 const POLL = 30000
 const SLOW_POLL = 300000
 /** What the owner can do about a result. */
-const HELP = { off: 'Planning is off. Turn it on in LifeOS, Settings, Planner.', no_provider: 'The AI provider of the planner was removed. Choose one in LifeOS, Settings, Planner.', limit: 'The monthly limit of the planner is reached.' }
+const HELP = {
+  off: 'Planning is off. Turn it on in LifeOS, Settings, AI features.',
+  no_provider: 'The planner has no AI provider. Choose one in LifeOS, Settings, AI features.',
+  needs_price: 'Enter the prices of the planner\'s model in LifeOS, Settings, AI features.',
+  no_price: 'The planner\'s model has no fixed price. Choose another one in LifeOS, Settings, AI features.',
+  limit: 'The monthly limit is reached.'
+}
 /** Longer than any other request to LifeOS, because an AI model answers within it. */
 const TIMEOUT = 120000
 const log = message => console.log(new Date().toISOString(), message)

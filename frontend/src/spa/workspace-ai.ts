@@ -1,17 +1,28 @@
 import { shallowRef } from 'vue'
 
 type AiChoice = {provider:string;baseUrl:string;model:string;hasKey:boolean}
-export type AiConnection = AiChoice & {id:number;active:boolean}
+export type AiConnection = AiChoice & {id:number;active:boolean;limit?:number|null;spent?:number}
 export type AiModel = {id:string;name:string;free?:boolean}
-export type AiFeature = 'chat'|'mail'|'finance'
-export type AiFeatureChoice = AiChoice & {connection:number|null;custom:boolean}
+export type AiFeature = 'chat'|'mail'|'finance'|'planner'
+/** limited: a limit of the feature or its provider applies. price: what the owner entered, in USD per million tokens. */
+export type AiFeatureChoice = AiChoice & {connection:number|null;custom:boolean;enabled:boolean;limit:number|null;spent:number;limited:boolean
+  price:{input:number;output:number}|null;state:'off'|'no_provider'|'needs_price'|'no_price'|'limit'|'ready'}
 /** The provider in use, every connected one, and what each feature uses. */
-export type AiConfig = AiChoice & {csrf:string;providers:{id:string;name:string}[];connections?:AiConnection[];features?:Record<AiFeature,AiFeatureChoice>}
+export type AiConfig = AiChoice & {csrf:string;providers:{id:string;name:string}[];connections?:AiConnection[];features?:Record<AiFeature,AiFeatureChoice>;planner?:{research:boolean;region:string}}
 export const aiConfig = shallowRef<AiConfig>()
 export const OPENROUTER = 'https://openrouter.ai/api/v1'
 /** What a feature uses: its own choice, or the provider in use. */
 export function featureAi(feature:AiFeature):(AiChoice&Partial<AiFeatureChoice>)|undefined {
   return aiConfig.value?.features?.[feature] ?? aiConfig.value
+}
+/** Switched on, with a model to use. */
+export function featureOn(feature:AiFeature):boolean {
+  const use=featureAi(feature)
+  return !!use?.model && use.enabled!==false
+}
+export function money(amount:number):string {
+  const {lifeOsI18n}=window as unknown as {lifeOsI18n?:{locale?():string}}
+  return new Intl.NumberFormat(lifeOsI18n?.locale?.(),{style:'currency',currency:'USD'}).format(amount)
 }
 export function connectionName(connection:{provider:string;baseUrl:string}):string {
   if(connection.baseUrl===OPENROUTER)return 'OpenRouter'

@@ -17,6 +17,9 @@ const connections=computed(()=>aiConfig.value?.connections??[])
 const standard=computed(()=>connections.value.find(c=>c.active))
 const current=computed(()=>featureAi(props.feature))
 const chosen=computed(()=>current.value?.custom?connections.value.find(c=>c.id===current.value?.connection):undefined)
+// The provider chosen for this feature was removed; nothing replaces it unasked.
+const missing=computed(()=>!!current.value?.custom&&!chosen.value)
+const selected=computed(()=>missing.value?'missing':chosen.value?.id??'')
 watch(()=>current.value?.model,model=>{draft.value=model??''},{immediate:true})
 
 async function choose(connection:number|null,model=''){
@@ -39,7 +42,7 @@ async function pickProvider(event:Event){
   models.value=[]
   listed=undefined
   if(await choose(connection?.id??null,connection?.model)){if(connection)await list()}
-  else field.value=String(chosen.value?.id??'')
+  else field.value=String(selected.value)
 }
 async function pickModel(model:string){
   if(!chosen.value||!await choose(chosen.value.id,model)||!panel.value)return
@@ -64,8 +67,9 @@ async function list(){
     <summary><span>{{ t('AI model') }}</span> <bdi dir="ltr">{{ current?.model||t('Not chosen') }}</bdi></summary>
     <div class="ai-switch-panel">
       <label :for="id+'-provider'">{{ t('Provider') }}</label>
-      <select :id="id+'-provider'" :value="chosen?.id??''" :disabled="busy||disabled" @change="pickProvider">
-        <option value="">{{ standard?t('Same as Settings ({name})',{name:connectionName(standard)}):t('Same as Settings') }}</option>
+      <select :id="id+'-provider'" :value="selected" :disabled="busy||disabled" @change="pickProvider">
+        <option v-if="missing" value="missing" disabled>{{ t('Choose a provider') }}</option>
+        <option value="">{{ standard?t('Default ({name})',{name:connectionName(standard)}):t('Default') }}</option>
         <option v-for="c in connections" :key="c.id" :value="c.id">{{ connectionName(c) }}</option>
       </select>
       <fieldset v-if="chosen" :disabled="disabled" @focusin="list">

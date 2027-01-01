@@ -8,6 +8,7 @@ require_once dirname(__DIR__) . '/lib/ai_settings.php';
 
 $db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
 $db->exec("CREATE TABLE ai_connections (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, provider TEXT NOT NULL, base_url TEXT NOT NULL DEFAULT '', model TEXT NOT NULL, secret TEXT NULL, active INTEGER NOT NULL DEFAULT 0, UNIQUE (user_id, provider, base_url))");
+$db->exec('CREATE TABLE ai_spending (user_id INTEGER NOT NULL, month TEXT NOT NULL, scope TEXT NOT NULL, spent_micros INTEGER NOT NULL, PRIMARY KEY (user_id, month, scope))');
 $db->exec('CREATE TABLE app_state (user_id INTEGER NOT NULL DEFAULT 1, state_key TEXT NOT NULL, state_value TEXT NOT NULL, PRIMARY KEY (user_id, state_key))');
 $checks = 0;
 function check(bool $condition, string $label): void { global $checks; if (!$condition) throw new RuntimeException('FAIL: ' . $label); $checks++; }
@@ -101,10 +102,10 @@ as_user(4);
 ai_settings_save($db, ['provider' => 'openai_compatible', 'model' => 'vendor/free', 'key' => 'router-key', 'baseUrl' => 'https://openrouter.ai/api/v1']);
 ai_settings_save($db, ['provider' => 'anthropic', 'model' => 'claude-test', 'key' => 'claude-key']);
 $uses = fn () => array_map(fn ($f) => $f['model'], ai_settings_view($db)['features']);
-check($uses() === ['chat' => 'claude-test', 'mail' => 'claude-test', 'finance' => 'claude-test'], 'Features follow Settings at first');
+check($uses() === ['chat' => 'claude-test', 'mail' => 'claude-test', 'finance' => 'claude-test', 'planner' => 'claude-test'], 'Features follow Settings at first');
 $router = $ids()['openai_compatible'];
 ai_settings_choose($db, ['feature' => 'chat', 'id' => $router, 'model' => 'vendor/other:free']);
-check($uses() === ['chat' => 'vendor/other:free', 'mail' => 'claude-test', 'finance' => 'claude-test'], 'Chat can use another model alone');
+check($uses() === ['chat' => 'vendor/other:free', 'mail' => 'claude-test', 'finance' => 'claude-test', 'planner' => 'claude-test'], 'Chat can use another model alone');
 check(ai_settings_load($db, 'chat')['key'] === 'router-key' && ai_settings_load($db, 'mail')['key'] === 'claude-key', 'Each feature sends the matching key');
 check(!preg_match('/router-key|claude-key|v1:/', json_encode(ai_settings_view($db))), 'Feature choices expose no keys');
 fails(fn () => ai_settings_choose($db, ['feature' => 'chat', 'id' => $foreign, 'model' => 'm']), 404, 'Another account\'s provider cannot be chosen');
@@ -114,7 +115,7 @@ ai_settings_choose($db, ['feature' => 'mail', 'id' => $router, 'model' => 'vendo
 ai_settings_choose($db, ['feature' => 'chat', 'id' => null]);
 check($uses()['chat'] === 'claude-test' && $uses()['mail'] === 'vendor/free', 'A feature can return to the Settings choice alone');
 ai_settings_remove($db, ['id' => $router]);
-check($uses()['mail'] === 'claude-test' && ai_settings_view($db)['features']['mail']['custom'] === false, 'Removing a chosen provider returns the feature to Settings');
+check(ai_settings_view($db)['features']['mail']['state'] === 'no_provider' && ai_settings_load($db, 'mail') === null && $uses()['finance'] === 'claude-test', 'Removing a chosen provider pauses that feature instead of moving its data to another');
 
 // Replies are limited, so a small balance is enough, and refusals say why.
 $sent = [];

@@ -157,7 +157,7 @@ function ai_list_models(array $config, ?callable $http = null): array
 /** @param array{provider:string, model:string, key:string, baseUrl?:string} $config */
 function ai_complete(array $config, string $system, string $prompt, ?callable $http = null): string
 {
-    $http ??= 'ai_http';
+    $http ??= $config['send'] ?? 'ai_http';
     $key = $config['key'];
     $model = ai_model_id($config['model']);
     $json = fn (array $value) => json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);

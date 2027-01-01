@@ -135,13 +135,15 @@ test('disposable MySQL app: API CRUD, browser persistence and real MCP', { skip:
     await new Promise(resolve => model.listen(new URL(modelUrl).port, '127.0.0.1', resolve));
     await browser('/finance-analysis.php', 'POST', { action: 'save', provider: 'openai_compatible', baseUrl: modelUrl, key: '', model: 'test' });
     const { connections } = await (await fetch(base + '/finance-analysis.php', { headers: { Cookie: cookie, Accept: 'application/json' } })).json();
-    await browser('/planner-settings.php', 'POST', { enabled: true, connection: connections[0].id, model: 'test', limit: 1, price_input: 1, price_output: 1 });
+    const setAi = async body => { const res = await fetch(base + '/finance-analysis.php', { method: 'POST', headers: { Cookie: cookie, 'Content-Type': 'application/json', 'X-CSRF-Token': saved.csrf }, body: JSON.stringify(body) }); assert.equal(res.status, 200); return res.json(); };
+    await setAi({ action: 'price', id: connections[0].id, model: 'test', input: 1, output: 1 });
+    assert.equal((await setAi({ action: 'feature', feature: 'planner', enabled: true, limit: 1 })).features.planner.state, 'ready');
     const plannerToken = (await browser('/agent-tokens.php', 'POST', { name: 'Planner', scopes: ['todos:read', 'todos:agent', 'ai:plan'] }, 201)).token;
     const stateDir = await mkdtemp(join(tmpdir(), 'lifeos-planner-'));
     try {
       const { stdout } = await promisify(execFile)(process.execPath, [fileURLToPath(new URL('../../planner/src/index.js', import.meta.url)), '--once'], { timeout: 30000, env: { PLANNER_TOKEN: plannerToken, LIFEOS_BASE_URL: base, PLANNER_STATE_DIR: stateDir } });
       assert.match(stdout, / planned$/m);
-      assert.equal(Math.round((await browser('/planner-settings.php')).spent * 1e6), 80, 'Four answers of 20 tokens are booked');
+      assert.equal(Math.round((await setAi({ action: 'feature', feature: 'planner' })).features.planner.spent * 1e6), 80, 'Four answers of 20 tokens are booked');
       assert.ok(!stdout.includes('File taxes') && !stdout.includes(plannerToken), 'The log holds no content and no token');
     } finally { model.close(); await rm(stateDir, { recursive: true, force: true }); }
     const learned = await (await fetch(base + '/api/v1/todo-agent/playbooks', { headers: { Authorization: `Bearer ${agentToken}` } })).json();

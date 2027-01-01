@@ -10,6 +10,7 @@ require_once dirname(__DIR__) . '/lib/mail.php';
 
 $db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
 $db->exec("CREATE TABLE ai_connections (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, provider TEXT NOT NULL, base_url TEXT NOT NULL DEFAULT '', model TEXT NOT NULL, secret TEXT NULL, active INTEGER NOT NULL DEFAULT 0, UNIQUE (user_id, provider, base_url))");
+$db->exec('CREATE TABLE ai_spending (user_id INTEGER NOT NULL, month TEXT NOT NULL, scope TEXT NOT NULL, spent_micros INTEGER NOT NULL, PRIMARY KEY (user_id, month, scope))');
 $db->exec('CREATE TABLE app_state (user_id INTEGER NOT NULL DEFAULT 1, state_key TEXT NOT NULL, state_value TEXT NOT NULL, PRIMARY KEY (user_id, state_key))');
 $db->exec('CREATE TABLE mail_accounts (user_id INTEGER PRIMARY KEY, imap_host TEXT NOT NULL, imap_user TEXT NOT NULL, imap_secret TEXT NOT NULL, inbox_json TEXT NULL, inbox_at INTEGER NULL, digest_attempt_at INTEGER NULL, updated_at TEXT NULL)');
 $db->exec('CREATE TABLE mail_digests (user_id INTEGER NOT NULL, digest_date TEXT NOT NULL, summary TEXT NOT NULL, message_count INTEGER NOT NULL, total_count INTEGER NOT NULL, model TEXT NOT NULL DEFAULT \'\', created_at INTEGER NOT NULL, PRIMARY KEY (user_id, digest_date))');

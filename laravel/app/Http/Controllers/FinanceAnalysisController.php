@@ -15,6 +15,7 @@ final class FinanceAnalysisController extends BrowserEndpoint
     public function handle(Request $request): Response
     {
         require_once dirname(__DIR__, 4).'/lib/workspace_ai.php';
+        require_once dirname(__DIR__, 4).'/lib/planner_ai.php';
         $this->method($request, ['GET', 'POST']);
         $session = $request->session();
         // Earlier versions kept the key in the session; drop any copy left behind.
@@ -30,21 +31,26 @@ final class FinanceAnalysisController extends BrowserEndpoint
             // A page opened before the upgrade does not send a provider.
             $body = $this->body($request) + ['provider' => 'openai_compatible'];
             $action = $body['action'] ?? '';
-            if (in_array($action, ['save', 'use', 'choose', 'remove', 'clear'], true)) {
+            if (in_array($action, ['save', 'use', 'choose', 'remove', 'clear', 'feature', 'provider_limit', 'price', 'planner'], true)) {
                 match ($action) {
                     'save' => ai_settings_save($db, $body),
                     'use' => ai_settings_use($db, $body),
                     'choose' => ai_settings_choose($db, $body),
                     'remove' => ai_settings_remove($db, $body),
                     'clear' => ai_settings_clear($db),
+                    'feature' => ai_feature_save($db, $body),
+                    'provider_limit' => ai_provider_limit_save($db, $body),
+                    'price' => ai_price_save($db, $body),
+                    'planner' => planner_save($db, $body),
                 };
+                ai_prices_refresh($db);
                 $session->forget('assistant_chat_pending');
                 return $this->settings($db, $session->token());
             }
             if ($action === 'models') {
                 return $this->reply(['models' => ai_list_models(ai_settings_connection($db, $body))]);
             }
-            $saved = ai_settings_load($db, 'finance');
+            $saved = ai_feature_config($db, 'finance');
             // The page must agree on where the summary goes, in case settings changed elsewhere.
             if ($action !== 'suggest' || $saved === null || $saved['provider'] !== $body['provider']
                 || $saved['baseUrl'] !== ($body['baseUrl'] ?? '') || $saved['model'] !== ($body['model'] ?? null)
@@ -73,6 +79,6 @@ final class FinanceAnalysisController extends BrowserEndpoint
 
     private function settings(\PDO $db, string $csrf): Response
     {
-        return $this->reply(['csrf' => $csrf] + ai_settings_view($db));
+        return $this->reply(['csrf' => $csrf, 'planner' => planner_settings($db)] + ai_settings_view($db));
     }
 }

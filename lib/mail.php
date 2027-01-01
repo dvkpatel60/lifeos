@@ -184,7 +184,7 @@ TEXT;
 function mail_generate_digest(PDO $db, array $account, ?callable $connect = null, ?callable $http = null, ?int $now = null): array
 {
     $now ??= time();
-    $ai = ai_settings_load($db, 'mail');
+    $ai = ai_feature_config($db, 'mail', $http);
     if ($ai === null) throw new ApiException(409, 'mail_ai_missing', 'Choose an AI provider and model in Settings to get daily summaries.');
     if ((int) ($account['digest_attempt_at'] ?? 0) > $now - MAIL_DIGEST_COOLDOWN) throw new ApiException(429, 'mail_digest_cooldown', 'A summary was just requested. Try again in a couple of minutes.');
     $db->prepare('UPDATE mail_accounts SET digest_attempt_at = ? WHERE user_id = ?')->execute([$now, life_os_user_id()]);
@@ -212,11 +212,11 @@ function mail_generate_digest(PDO $db, array $account, ?callable $connect = null
         $note = $total > count($messages) ? ' (the newest ' . count($messages) . ' of ' . $total . ')' : '';
         $prompt = 'Today is ' . (new DateTimeImmutable('@' . $now))->setTimezone($timezone)->format('l j F Y') . '. Here are ' . count($messages) . ' emails' . $note . ", newest first. Message bodies are shortened.\n\n" . implode("\n\n", $blocks);
         try {
-            $summary = ai_complete($ai, MAIL_DIGEST_SYSTEM, $prompt, $http);
-        } catch (AiException $error) {
+            $summary = ai_complete($ai, MAIL_DIGEST_SYSTEM, $prompt);
+        } catch (AiException|ApiException $error) {
             // Nothing was written, so another provider or model can be tried at once.
             $db->prepare('UPDATE mail_accounts SET digest_attempt_at = NULL WHERE user_id = ?')->execute([life_os_user_id()]);
-            throw new ApiException(502, 'mail_ai_failed', $error->getMessage());
+            throw $error instanceof ApiException ? $error : new ApiException(502, 'mail_ai_failed', $error->getMessage());
         }
     }
     $db->prepare('DELETE FROM mail_digests WHERE user_id = ? AND digest_date = ?')->execute([life_os_user_id(), mail_today($now)]);

@@ -18,8 +18,10 @@ export const EXTRA_KEYS = [
   'Waiting for your answer', '{count} waiting for you', '{count} overdue', '{count} due today', '{count} at risk',
   'Save conflict. Your edits are still here.', 'Save failed. Select to retry.',
   'Progress', 'Question', 'Your answer', 'Report', 'Stopped', 'Agents', 'Token copied.', 'Setup copied.',
-  'Planner', 'Planning is off.', 'Planning is on.', 'The chosen AI provider was removed. Choose another one.', 'Paused: there is too little left this month for another plan.',
-  'Could not load the planner settings.', 'Could not save the planner settings.', 'Can plan with your AI', 'Can read and work', 'Can only read',
+  'AI providers', 'AI features', 'Chat', 'Email summary', 'Finance suggestions', 'Planner', 'Your messages, and the records needed to answer them, go to this provider.', 'The last 24 hours of email go to this provider once a day.',
+  'Totals and category names go to this provider when you ask for suggestions.', 'The title, notes and subtasks of a todo you ask it to plan go to this provider.', 'Paused: choose a provider and model.', 'Paused: enter the prices of this model. Its limit needs them.',
+  'Paused: this model has no fixed price, so its limit cannot be kept. Choose another model.', 'Paused: too little is left of a monthly limit.',
+  'Can plan with your AI', 'Can read and work', 'Can only read',
   'This model has no fixed price. Choose another model.', 'OpenRouter does not list this model. Choose one from the list.',
   'Yearly', 'weeks', 'months', 'years', 'Recorded', 'Undid', 'Restored', 'Deleted',
   // App names used for the page title and mobile header.

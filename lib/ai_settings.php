@@ -7,9 +7,10 @@ require_once __DIR__ . '/user_context.php';
 require_once __DIR__ . '/secret_box.php';
 require_once __DIR__ . '/ai_client.php';
 require_once __DIR__ . '/state_store.php';
+require_once __DIR__ . '/ai_usage.php';
 
 /** Features that may use a different provider or model from the one chosen in Settings. */
-const AI_FEATURES = ['chat', 'mail', 'finance'];
+const AI_FEATURES = ['chat', 'mail', 'finance', 'planner'];
 const AI_CHOICES_KEY = 'ai_feature_choices';
 
 /** Binds an encrypted key to this feature and account. */
@@ -33,7 +34,11 @@ function ai_settings_active(PDO $db): ?array
     return null;
 }
 
-/** @return array{0:?array, 1:bool} the connection a feature uses, and whether it was chosen for that feature */
+/**
+ * A choice whose provider was removed leaves the feature without one: its data never moves to another unasked.
+ *
+ * @return array{0:?array, 1:bool} the connection a feature uses, and whether it was chosen for that feature
+ */
 function ai_settings_for(PDO $db, string $feature): array
 {
     $choice = (new StateStore($db))->get(AI_CHOICES_KEY, [])[$feature] ?? null;
@@ -41,6 +46,7 @@ function ai_settings_for(PDO $db, string $feature): array
         foreach (ai_settings_rows($db) as $row) {
             if ((int) $row['id'] === ($choice['connection'] ?? null)) return [['model' => $choice['model']] + $row, true];
         }
+        return [null, true];
     }
     return [ai_settings_active($db), false];
 }
@@ -65,19 +71,33 @@ function ai_settings_view(PDO $db): array
     foreach ($rows as $row) if ((int) $row['active'] === 1) $active ??= $row;
     $providers = [];
     foreach (AI_PROVIDERS as $id => $name) $providers[] = ['id' => $id, 'name' => $name];
+    $controls = ai_controls($db);
     $features = [];
     foreach (AI_FEATURES as $feature) {
         [$row, $custom] = ai_settings_for($db, $feature);
-        $features[$feature] = ['connection' => $row === null ? null : (int) $row['id'], 'custom' => $custom] + $public($row);
+        $features[$feature] = ['connection' => $row === null ? null : (int) $row['id'], 'custom' => $custom, 'state' => ai_feature_state($db, $feature), 'spent' => ai_spent($db, 'feature:' . $feature) / 1e6]
+            + $controls['features'][$feature] + ai_price_view($db, $feature, $row) + $public($row);
     }
     return $public($active) + [
         'features' => $features,
         'providers' => $providers,
-        'connections' => array_map(static fn (array $row): array => ['id' => (int) $row['id'], 'active' => $row === $active] + $public($row), $rows),
+        'connections' => array_map(static fn (array $row): array => ['id' => (int) $row['id'], 'active' => $row === $active, 'limit' => $controls['providers'][$row['id']] ?? null, 'spent' => ai_spent($db, ai_provider_scope($row)) / 1e6] + $public($row), $rows),
     ];
 }
 
-/** @return array{provider:string, model:string, key:string, baseUrl:string}|null */
+/** Whether a limit applies and, when the provider does not tell its prices, the ones the owner entered. */
+function ai_price_view(PDO $db, string $feature, ?array $row): array
+{
+    if ($row === null) return ['limited' => false, 'price' => null];
+    $price = $row['base_url'] === AI_OPENROUTER ? null : ai_price_saved($db, $row);
+    return ['limited' => ai_is_limited(ai_budgets($db, $feature, $row)), 'price' => $price === null ? null : ['input' => $price['input'], 'output' => $price['output']]];
+}
+
+/**
+ * For showing which provider is meant. To send something, use ai_feature_config().
+ *
+ * @return array{provider:string, model:string, key:string, baseUrl:string}|null
+ */
 function ai_settings_load(PDO $db, string $feature): ?array
 {
     [$row] = ai_settings_for($db, $feature);

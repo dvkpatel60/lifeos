@@ -3,7 +3,7 @@ import { BudgetError, StoppedError } from './state.js'
 export class ModelError extends Error {}
 
 /** What LifeOS answers when the owner has to do something first. It says nothing about the todo. */
-const STOPPED = ['planner_off', 'planner_unavailable', 'ai_secret_unreadable']
+const STOPPED = ['ai_off', 'planner_unavailable', 'ai_secret_unreadable', 'ai_price_missing']
 
 /**
  * Returns ask(system, input, validate): one JSON answer that passed validate, with a single chance to correct it,
@@ -19,8 +19,8 @@ export function createModel({ client, isStopped, signal }) {
     catch (error) {
       if (error instanceof StoppedError) throw error
       if (STOPPED.includes(error.code)) throw new StoppedError(error.message)
-      if (error.code === 'planner_limit') throw new BudgetError(error.message)
-      if (error.code === 'ai_failed') throw new ModelError(error.message)
+      if (error.code === 'ai_limit') throw new BudgetError(error.message)
+      if (['ai_failed', 'ai_price_unknown'].includes(error.code)) throw new ModelError(error.message)
       if (error.code === 'timeout') throw new ModelError('The AI provider did not answer.')
       throw error
     }

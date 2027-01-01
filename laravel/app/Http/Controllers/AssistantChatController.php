@@ -29,7 +29,8 @@ final class AssistantChatController extends BrowserEndpoint
         require_once dirname(__DIR__, 4).'/lib/assistant_conversations.php';
         try {
             $db = $this->database->connection();
-            $config = ai_settings_load($db, 'chat');
+            // Confirming or cancelling asks no model, so that works at the limit too.
+            $config = $request->route('action') === 'message' ? ai_feature_config($db, 'chat') : ai_settings_load($db, 'chat');
             if ($config === null) {
                 return $this->reply(['error' => 'Configure AI in Settings first.'], 403);
             }

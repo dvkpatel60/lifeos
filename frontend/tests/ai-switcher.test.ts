@@ -23,7 +23,7 @@ function open(config:AiConfig,...answers:{ok?:boolean;data:object}[]){
 it('changes one feature to another provider and model, applying each pick at once',async()=>{
   const {view,bodies}=open(base,{data:using('vendor/paid')},{data:{models:[{id:'vendor/paid',name:'Paid'},{id:'vendor/x:free',name:'X',free:true}]}},{data:using('vendor/x:free')})
   expect(view.get('summary').text()).toContain('claude-test')
-  expect(view.get('option').text()).toBe('Same as Settings (Claude)')
+  expect(view.get('option').text()).toBe('Default (Claude)')
   expect(view.find('input').exists()).toBe(false)
   await view.get('select').setValue('2')
   await flushPromises()

@@ -12,7 +12,7 @@ import DashboardWeather from './DashboardWeather.vue'
 import DashboardMail from './DashboardMail.vue'
 import DashboardWaiting from './DashboardWaiting.vue'
 import { focusColors } from './focus-colors'
-import { featureAi, loadAi } from './workspace-ai'
+import { featureOn, loadAi } from './workspace-ai'
 import AssistantChat from '../AssistantChat.vue'
 import {createChat,type Chat} from '../chat-api'
 import { useShellState } from './shell-state'
@@ -74,7 +74,7 @@ onBeforeUnmount(()=>{sceneLife.abort();window.clearInterval(sceneTimer)})
   </Workspace>
   <WorkspaceDue />
   <WorkspaceTimeLog />
-  <Teleport to="body"><div v-if="chat && featureAi('chat')?.model" data-lifeos-chat="vue" data-i18n-skip><AssistantChat :chat="chat" :t="t" :page="String(route.name ?? '')" :record-id="recordId"/></div></Teleport>
+  <Teleport to="body"><div v-if="chat && featureOn('chat')" data-lifeos-chat="vue" data-i18n-skip><AssistantChat :chat="chat" :t="t" :page="String(route.name ?? '')" :record-id="recordId"/></div></Teleport>
 </template>
 
 <style>
