@@ -97,9 +97,11 @@ const fieldsSnapshot = () => JSON.stringify({
 })
 const baseFields = ref('')
 const baseLists = ref('')
+// Half-written text with its own button, which saving the card leaves alone.
+const unsent = computed(() => !!comment.value.trim() || !!labelName.value.trim() ||
+  Object.keys(labelDraft).length > 0 || Object.values(composers).some(item=>item.text.trim()))
 const edited = computed(() => !!baseFields.value && (fieldsSnapshot()!==baseFields.value ||
-  JSON.stringify(draft.checklists)!==baseLists.value || !!comment.value.trim() || !!labelName.value.trim() ||
-  Object.keys(labelDraft).length > 0 || Object.values(composers).some(item=>item.text.trim()) || uploading.value || !!removals.value.size))
+  JSON.stringify(draft.checklists)!==baseLists.value || unsent.value || uploading.value || !!removals.value.size))
 watch(edited,value=>emit('dirty',value))
 watch(() => props.target ? cardKey(props.target) : '', () => {
   const card = current.value?.card
@@ -147,7 +149,13 @@ function cancelEditor() {
   if (openChecklist.value) return checklist.value?.close()
   if (openAttach.value) return closeAttach()
   if (openAdd.value) return closeAdd()
-  dismiss()
+  void finish()
+}
+/** Closing keeps the edits. It asks first when something cannot be saved. */
+async function finish() {
+  if (busyWithFiles.value) return
+  const saved = !edited.value || await saveDraft(false)
+  if (saved && !unsent.value || confirm(t('Some changes to this card are not saved. Close it anyway?'))) dismiss()
 }
 function closeAdd() { hidePopover(addMenu.value); addBtn.value?.focus(); openAdd.value = false }
 function closeAttach() { hidePopover(attachMenu.value); attachAnchor.value?.focus(); openAttach.value = false }
@@ -326,7 +334,7 @@ async function selectFiles(event:Event) {
 <template>
   <div :data-lifeos-draft="edited?'kanban-card':undefined">
     <template v-if="active && current">
-      <dialog v-if="props.intent==='edit'" ref="dialog" class="card-modal trello-card" id="cardModal" aria-labelledby="cardModalTitle" @cancel.prevent="cancelEditor" @click.self="dismiss">
+      <dialog v-if="props.intent==='edit'" ref="dialog" class="card-modal trello-card" id="cardModal" aria-labelledby="cardModalTitle" @cancel.prevent="cancelEditor" @click.self="finish">
         <form class="card-form" id="cardForm" @submit.prevent="saveDraft(true)">
           <h2 id="cardModalTitle" class="visually-hidden">{{ t('Card details') }}</h2>
           <header class="trello-topbar">
@@ -334,7 +342,7 @@ async function selectFiles(event:Event) {
             <div class="trello-top-actions">
               <button type="button" :aria-label="t('Card attachments')" @click="openPanel('attach',$event)"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><circle cx="9" cy="9" r="1"/><path d="m5 18 5-6 3 3 3-4 3 7"/></svg></button>
               <details class="editor-more"><summary :aria-label="t('More card actions')">⋯</summary><div><button type="button" id="moveCardBtn" :disabled="busyWithFiles" @click="intent='move'">{{ t('Move to another project') }}</button><button type="button" id="goalCardBtn" :disabled="busyWithFiles" @click="intent='goal'">{{ t('Move to goal') }}</button><button type="button" id="deleteCardBtn" class="menu-danger" :disabled="busyWithFiles" @click="deleteCard">{{ t('Delete card') }}</button></div></details>
-              <button type="button" id="closeCardModal" :aria-label="t('Close card')" :disabled="busyWithFiles" @click="dismiss"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+              <button type="button" id="closeCardModal" :aria-label="t('Close card')" :disabled="busyWithFiles" @click="finish"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
             </div>
           </header>
           <div class="trello-body">

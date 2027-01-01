@@ -62,6 +62,7 @@ export function reasonText(row:Ranked, dimensions:Dimension[], t:Translate, num:
     case 'unblocks': return t('Do this first. It unblocks: {title}',{title:values.title})
     case 'overdue': return t('Overdue by {time}',{time:days(values.days)})
     case 'due_today': return t('Due today')
+    case 'due_soon': return values.left===1 ? t('Due tomorrow') : t('Due in {time}',{time:days(values.left)})
     case 'at_risk': return t('At risk: needs {time}, {left} left',{time:days(values.need),left})
     case 'start_now': return t('Start now: needs {time}, {left} left',{time:days(values.need),left})
     case 'window': return values.left ? t('This opportunity ends in {time}',{time:days(values.left)}) : t('This opportunity ends today')

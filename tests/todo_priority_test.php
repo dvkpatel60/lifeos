@@ -38,7 +38,13 @@ check(todo_need_days(70, 0, 105) === 7 && todo_need_days(0, 0, 120) === 1, 'Thir
 // Missing and unusable inputs use the documented defaults, and say so.
 $bare = $rank([$task('bare', ['due' => $in(3)])])[0];
 check($bare['needDays'] === 3 && $bare['band'] === 'start_now', 'No estimate uses the default');
+check($bare['reason'] === ['code' => 'due_soon', 'values' => ['left' => 3], 'text' => 'Due in 3 days'], 'A guess is not presented as time needed');
 check($bare['assumed'] === array_keys(TODO_DEFAULTS), 'Every assumed input is listed');
+$film = $rank([$task('film', ['due' => $in(1), 'consequence' => 0]), $task('passport', ['due' => $in(44), 'lead_days' => 42, 'estimate_minutes' => 90, 'consequence' => 3])]);
+check($order($film) === 'passport film' && $find($film, 'film')['band'] === 'start_now' && $find($film, 'film')['reason']['text'] === 'Due tomorrow', 'A guess never says at risk, so a harmless todo cannot pass an important one');
+check($order($rank([$task('undated'), $task('table', ['due' => $in(2)])])) === 'table undated', 'A todo due in two days still comes before one without a date');
+check($rank([$task('visa', ['due' => $in(10), 'lead_days' => 30])])[0]['band'] === 'at_risk', 'A waiting time is not a guess');
+check($rank([$task('now', ['due' => $in(0)])])[0]['reason']['text'] === 'Due today', 'Due today stays at the top');
 $zero = $rank([$task('zero', ['due' => $in(3), 'weekly_pace_minutes' => 0, 'estimate_minutes' => 30, 'lead_days' => 0, 'consequence' => 0])])[0];
 check($zero['needDays'] === 3 && $zero['assumed'] === ['weekly_pace_minutes'], 'A pace of zero is treated as missing; other zeros are kept');
 check($rank([$task('odd', ['due' => '2027-02-31'])])[0]['band'] === 'open', 'An impossible date counts as no date');
@@ -47,7 +53,7 @@ check($rank([$task('odd', ['due' => '2027-02-31'])])[0]['band'] === 'open', 'An 
 check($order($rank([$task('someday', ['priority' => 'high']), $task('tax', ['due' => $in(1), 'priority' => 'low'])])) === 'tax someday', 'A low-priority return due tomorrow beats a high-priority todo without a date');
 check($order($rank([
     $task('dormant', ['due' => $in(90)]), $task('approaching', ['due' => $in(6)]), $task('open'), $task('start', ['due' => $in(3)]),
-    $task('risk', ['due' => $in(1)]), $task('late', ['due' => $in(-1)]),
+    $task('risk', ['due' => $in(1), 'estimate_minutes' => 30]), $task('late', ['due' => $in(-1)]),
 ])) === 'late risk start open approaching dormant', 'Bands follow the documented order');
 check($order($rank([$task('a', ['consequence' => 0]), $task('b', ['consequence' => 3]), $task('c', ['dimension_id' => 'health', 'consequence' => 0])], [], ['health'])) === 'b c a', 'Consequence comes first, then a part of life below its minimum');
 check($rank([$task('c', ['dimension_id' => 'health'])], [], ['health'])[0]['reason']['code'] === 'below_minimum', 'The reason names the minimum');
@@ -57,25 +63,25 @@ check($order($rank([$task('a', ['created_at' => 2]), $task('b', ['created_at' =>
 check(array_column($rank([$task('a'), $task('b')]), 'rank') === [1, 2], 'Ranks count from one');
 
 // Todos that wait for each other.
-$chain = $rank([$task('file', ['due' => $in(1)]), $task('collect'), $task('ask'), $task('other', ['priority' => 'high'])], ['file' => ['collect'], 'collect' => ['ask']]);
+$chain = $rank([$task('file', ['due' => $in(1), 'estimate_minutes' => 30]), $task('collect'), $task('ask'), $task('other', ['priority' => 'high'])], ['file' => ['collect'], 'collect' => ['ask']]);
 check($find($chain, 'collect')['band'] === 'at_risk' && $find($chain, 'ask')['band'] === 'at_risk', 'Blockers inherit the band, also through other todos');
 check($find($chain, 'ask')['reason']['text'] === 'Do this first. It unblocks: Title collect' && $find($chain, 'ask')['blockedBy'] === [], 'The first blocker says what it unblocks');
 check($find($chain, 'file')['blockedBy'] === ['collect'] && $find($chain, 'file')['reason']['text'] === 'Waiting for: Title collect', 'A blocked todo says what it waits for');
 check($find($chain, 'other')['rank'] === 4, 'Unrelated todos are not raised');
-$late = $rank([$task('dream', ['due' => $in(300)]), $task('first', ['due' => $in(1)])], ['dream' => ['first']]);
+$late = $rank([$task('dream', ['due' => $in(300)]), $task('first', ['due' => $in(1), 'estimate_minutes' => 30])], ['dream' => ['first']]);
 check($find($late, 'first')['band'] === 'at_risk' && $find($late, 'first')['reason']['code'] === 'at_risk', 'A blocker never becomes less urgent');
-$loop = $rank([$task('a', ['due' => $in(1)]), $task('b')], ['a' => ['b'], 'b' => ['a']]);
+$loop = $rank([$task('a', ['due' => $in(1), 'estimate_minutes' => 30]), $task('b')], ['a' => ['b'], 'b' => ['a']]);
 check(array_column($loop, 'band') === ['at_risk', 'at_risk'], 'A stored loop still ends');
 $orphan = $rank([$task('a')], ['a' => ['gone', 'a'], 'gone' => ['a']]);
 check($orphan[0]['blockedBy'] === [] && $orphan[0]['band'] === 'open', 'Links to unknown todos or to itself are ignored');
-check($find($rank([$task('12', ['due' => $in(1)]), $task('7')], ['12' => ['7']]), '7')['band'] === 'at_risk', 'Numeric IDs work');
+check($find($rank([$task('12', ['due' => $in(1), 'estimate_minutes' => 30]), $task('7')], ['12' => ['7']]), '7')['band'] === 'at_risk', 'Numeric IDs work');
 
 // Opportunity windows.
 $window = $rank([$task('sale', ['opportunity_ends_on' => $in(0)])])[0];
 check($window['band'] === 'start_now' && $window['reason']['text'] === 'This opportunity ends today', 'A closing window raises a todo to start_now at most');
 check($rank([$task('sale', ['opportunity_ends_on' => $in(90)])])[0]['band'] === 'open', 'A distant window does not lower a todo');
 check($rank([$task('sale', ['opportunity_ends_on' => $in(-1)])])[0]['band'] === 'open', 'A closed window is ignored');
-check($rank([$task('sale', ['due' => $in(1), 'opportunity_ends_on' => $in(2)])])[0]['band'] === 'at_risk', 'A real deadline still wins');
+check($rank([$task('sale', ['due' => $in(1), 'estimate_minutes' => 30, 'opportunity_ends_on' => $in(2)])])[0]['band'] === 'at_risk', 'A real deadline still wins');
 check($rank([$task('sale', ['due' => $in(90), 'opportunity_ends_on' => $in(5)])])[0]['band'] === 'approaching', 'A window can raise a dormant todo step by step');
 
 // Reasons read naturally.

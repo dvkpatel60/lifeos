@@ -66,6 +66,28 @@ test('Vue Calendar renders date and finance events, filters, retains selection a
   expect(request).toHaveBeenCalledTimes(calls)
 })
 
+test('Vue Calendar shows dated todos, counts late ones and opens them',async()=>{
+  const late=iso(new Date(+day(today)-86400000))
+  const raw=JSON.stringify({lists:[{id:'home',name:'Home'}],tasks:[
+    {id:'slip',title:'Send the slip',due:today,listId:'home'},{id:'book',title:'Return the book',due:late},
+    {id:'done',title:'Already done',due:late,done:true},{id:'undated',title:'No date'},
+  ]})
+  const {props,root,button,navigate}=setup({edi_todos_v1:raw})
+  vi.stubGlobal('fetch',vi.fn(async(url:string)=>response(url.startsWith('/finance')?{data:{plans:[],occurrences:[]}}:{data:{edi_todos_v1:raw}})))
+  const Calendar=(await import('../src/spa/CalendarRoute.vue')).default
+  const app=createApp({render:()=>h(Calendar,props)});app.mount(root);stop.push(()=>app.unmount())
+  await vi.waitFor(()=>expect(root.querySelector('#dayTasks')?.textContent).toContain('Send the slip'))
+  expect(root.querySelector('#overdueCount')?.textContent).toBe('1')
+  expect(root.querySelector('#overdueBtn')?.textContent).toContain('Overdue items')
+  root.querySelector<HTMLButtonElement>('.day-task')!.click()
+  expect(navigate).toHaveBeenLastCalledWith('todo',{task:'slip'})
+  button('#overdueBtn').click();await nextTick()
+  expect([...root.querySelectorAll('.schedule-task strong')].map(item=>item.textContent)).toEqual(['Return the book'])
+  button('#overdueBtn').click();await nextTick()
+  root.querySelector<HTMLInputElement>('[data-board-id=__todos__]')!.click();await nextTick()
+  expect(root.querySelector('#dayTasks')?.textContent).not.toContain('Send the slip')
+})
+
 test('Vue Growth restores route-owned dimension and retains a review draft across route switches',async()=>{
   const data:Record<string,string>={}
   const {root,button,props,navigate}=setup(data)
