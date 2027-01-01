@@ -78,6 +78,9 @@ function todo_assess(array $task, string $today, array $belowMinimum): array
     $need = todo_need_days($inputs['estimate_minutes'], $inputs['lead_days'], $inputs['weekly_pace_minutes']);
     $left = todo_days_between($today, (string) ($task['due'] ?? ''));
     $band = todo_band($left, $need);
+    // Without an estimate or a waiting time, the days needed are only a guess: it can say "start now" but never "at risk".
+    $guessed = in_array('estimate_minutes', $assumed, true) && $inputs['lead_days'] === 0;
+    if ($guessed && $left > 0 && $band === 'at_risk') $band = 'start_now';
     $row = [
         'id' => (string) $task['id'],
         'title' => (string) ($task['title'] ?? ''),
@@ -92,7 +95,7 @@ function todo_assess(array $task, string $today, array $belowMinimum): array
         'due' => $left === null ? '' : (string) $task['due'],
         'createdAt' => (int) ($task['created_at'] ?? 0),
         'ratio' => $left === null ? null : [$left, $need],
-        'via' => $left === 0 ? 'due_today' : $band,
+        'via' => $left === 0 ? 'due_today' : ($guessed && $band === 'start_now' ? 'due_soon' : $band),
         'unblocks' => null,
     ];
     // A closing opportunity is a soft deadline: it can say "start now" but never "at risk".
@@ -155,6 +158,7 @@ function todo_reason(array $row, array $rows, array $blockedBy): array
         'unblocks' => [['id' => $other['id'], 'title' => $other['title']], 'Do this first. It unblocks: ' . $other['title']],
         'overdue' => [['days' => -$left], 'Overdue by ' . $days(-$left)],
         'due_today' => [[], 'Due today'],
+        'due_soon' => [['left' => $left], $left === 1 ? 'Due tomorrow' : 'Due in ' . $days($left)],
         'at_risk' => [['need' => $need, 'left' => $left], 'At risk: needs ' . $days($need) . ", $left left"],
         'start_now' => [['need' => $need, 'left' => $left], 'Start now: needs ' . $days($need) . ", $left left"],
         'window' => [['left' => $left], $left === 0 ? 'This opportunity ends today' : 'This opportunity ends in ' . $days($left)],

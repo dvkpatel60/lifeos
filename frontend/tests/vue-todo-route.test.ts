@@ -285,6 +285,8 @@ describe('Now view',()=>{
     const t=(key:string,params:Record<string,unknown>={})=>key.replace(/\{(\w+)\}/g,(_,token:string)=>String(params[token]))
     const say=(code:string,values={})=>reasonText(row('a',{reason:{code,values}}),[{id:'health',name:'Health',color:''}],t,String)
     expect(say('overdue',{days:1})).toBe('Overdue by 1 day')
+    expect(say('due_soon',{left:1})).toBe('Due tomorrow')
+    expect(say('due_soon',{left:2})).toBe('Due in 2 days')
     expect(say('at_risk',{need:42,left:3})).toBe('At risk: needs 42 days, 3 left')
     expect(say('window',{left:0})).toBe('This opportunity ends today')
     expect(say('window',{left:2})).toBe('This opportunity ends in 2 days')

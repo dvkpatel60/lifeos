@@ -1,10 +1,9 @@
 """One demanding scenario per feature.
 
 Each returns what the feature saves. "measured" means both ways were really done in the browser. "counted" means the
-by-hand side follows from where the app keeps things, so read it as an estimate. "warning" is friction worth fixing.
+by-hand side follows from where the app keeps things, so read it as an estimate.
 """
 
-import time
 from datetime import date, timedelta
 
 from harness import Agent
@@ -22,10 +21,6 @@ def counted(what, hand, helped):
 
 def cost(what, helped):
     return {"kind": "cost", "what": what, "helped": helped}
-
-
-def warning(text):
-    return {"kind": "warning", "what": text}
 
 
 def expect(actual, wanted, what):
@@ -110,15 +105,14 @@ def now_view(app):
         holds(title in focus, f"“{title}” is not in Now: {focus}")
     ranked = app.call("/todo-plans.php")["data"]["tasks"]
     holds(all(row["reason"]["text"] in app.find("#nowList").text for row in ranked[:len(focus)]), "A task in Now has no reason")
-    guessed = {"film", "table", "gift", "car"}
-    alarms = [f"“{title}” says “{row['reason']['text']}”" for row in ranked if row["id"] in guessed and "need" in row["reason"]["values"]
-              for title in [next(item["title"] for item in tasks if item["id"] == row["id"])]]
-    warnings = [warning("No time was entered, yet " + "; ".join(alarms))] if alarms else []
-    if "Pick a film" in focus and focus.index("Pick a film") < focus.index("Renew the passport"):
-        warnings.append(warning("“Pick a film”, marked as harmless to miss, ranks above “Renew the passport”"))
+    expect([f"{row['id']}: {row['reason']['text']}" for row in ranked if row["id"] in ("film", "table", "gift", "car") and "need" in row["reason"]["values"]], [],
+           "to-dos without an estimate that claim to need days")
+    rank = {row["id"]: row["rank"] for row in ranked}
+    holds(rank["passport"] < rank["film"], "“Pick a film”, harmless to miss, ranks above “Renew the passport”")
+    holds(max(rank["table"], rank["gift"]) < rank["small0"], "A to-do due in days fell below one without a date")
     deepest = max(map(simple.index, MATTER)) + 1
     return [measured("tasks to read until the three that matter are found", deepest, max(map(focus.index, MATTER)) + 1),
-            measured("tasks on screen", len(simple), len(focus)), *warnings]
+            measured("tasks on screen", len(simple), len(focus))]
 
 
 def plan_panel(app):
@@ -305,6 +299,8 @@ def calendar(app):
     app.click("#overdueBtn")
     shown = app.until(lambda: [item.text for item in app.all("main .calendar-event, main .schedule-task")], "overdue items")
     holds(all("Return the library book" in item for item in shown), f"The overdue filter also shows {shown}")
+    app.click("main .schedule-task", "Return the library book")
+    app.until(lambda: app.find("#detailTitle").get_attribute("value") == "Return the library book", "the to-do to open")
     return [counted("pages to check to plan today", 3, 1)]
 
 
@@ -386,12 +382,7 @@ def kanban(app):
         app.gone("#cardModal")
 
     complete("#closeCardModal")
-    time.sleep(1.5)  # Longer than the app takes to save.
-    warnings = []
-    if not finished():
-        warnings.append(warning("Ticking a card complete and closing it with × drops the change without saying so"))
-        complete("#cardForm button[type=submit]")
-        app.until(finished, "the card to be completed")
+    app.until(finished, "the ticked card to be saved when it is closed with ×")
     app.shot("kanban")
     app.open("calendar")
     app.until(lambda: "Rent" in app.find("#dayTasks").text, "the agenda")
@@ -399,7 +390,7 @@ def kanban(app):
     app.click("#dueBell")
     app.until(lambda: "Send the slip" in app.find("#duePanel").text, "the bell")
     holds("Order the tiles" not in app.find("#duePanel").text, "The finished card still raises an alert")
-    return [counted("places to clear the deadline", 3, 1), *warnings]
+    return [counted("places to clear the deadline", 3, 1)]
 
 
 def notepad(app):

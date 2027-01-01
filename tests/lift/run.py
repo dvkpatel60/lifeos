@@ -10,8 +10,6 @@ from scenarios import SCENARIOS
 
 
 def describe(row):
-    if row["kind"] == "warning":
-        return "WARNING  " + row["what"]
     if row["kind"] == "cost":
         return f"{'cost':<9}{row['what']}: {row['helped']}"
     return f"{row['kind']:<9}{row['what']}: {row['hand']} -> {row['helped']}"
