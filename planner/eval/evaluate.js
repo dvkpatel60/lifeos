@@ -1,3 +1,4 @@
+import { planWithAgent } from '../src/agent.js'
 import { planTodo } from '../src/plan.js'
 
 export const CRITERIA = ['startable', 'complete', 'honest', 'concise']
@@ -18,19 +19,26 @@ const validScores = value => {
   return { a: value.a, b: value.b, reason: String(value.reason ?? '').slice(0, 400) }
 }
 
-/** Plans one test todo with and without the brief, then has both scored without saying which is which. */
-export async function compare({ ask, task, today, briefFirst = Math.random() < 0.5 }) {
-  // Both plans start from the same triage, so that only the brief differs.
+const FITS = `"about_user" is the situation of the user. Count a plan that ignores it, or asks for what it already answers, as less "complete".`
+
+/**
+ * Plans one test todo with and without the brief, then has both scored without saying which is which.
+ * With agent, the free agent is compared with the fixed order of work, both with the brief, the same research and the same situation.
+ * With about, both plans have the brief and only one knows the made-up situation of the user.
+ */
+export async function compare({ ask, task, today, about = null, agent = false, research = null, briefFirst = Math.random() < 0.5 }) {
+  // Both plans start from the same triage, so that only one thing differs.
   let triage
-  const shared = async (system, input, validate) => 'known_disciplines' in input ? triage ??= await ask(system, input, validate) : ask(system, input, validate)
+  const shared = Object.assign(async (system, input, validate) => 'known_disciplines' in input ? triage ??= await ask(system, input, validate) : ask(system, input, validate), { search: ask.search, step: ask.step })
   const detail = { todo: { title: task.title, notes: task.notes, due: '', subtasks: [] }, plan: {}, activity: [] }
-  const make = useBrief => planTodo({ ask: shared, detail, today, useBrief, mayAsk: false })
+  const knows = about && { about: async () => about }
+  const make = first => agent ? (first ? planWithAgent : planTodo)({ ask: shared, detail, today, research, mayAsk: false, ...knows }) : planTodo({ ask: shared, detail, today, useBrief: !!about || first, mayAsk: false, ...(first && knows) })
   const withBrief = await make(true)
   if (!withBrief.proposal.steps) return { title: task.title, dimension: task.dimension, skipped: 'needs no plan' }
   const without = await make(false)
   const shown = ({ proposal, report }) => ({ report, steps: proposal.steps })
   const [a, b] = briefFirst ? [withBrief, without] : [without, withBrief]
-  const scores = await ask(JUDGE, { todo: { title: task.title, notes: task.notes }, a: shown(a), b: shown(b) }, validScores)
+  const scores = await ask(about ? `${JUDGE}\n${FITS}` : JUDGE, { todo: { title: task.title, notes: task.notes }, ...(about && { about_user: about }), a: shown(a), b: shown(b) }, validScores)
   return { title: task.title, dimension: task.dimension, reason: scores.reason, with: { ...shown(withBrief), scores: briefFirst ? scores.a : scores.b }, without: { ...shown(without), scores: briefFirst ? scores.b : scores.a } }
 }
 

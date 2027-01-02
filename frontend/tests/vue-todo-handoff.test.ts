@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import TodoRoute from '../src/spa/TodoRoute.vue'
 import DashboardWaiting from '../src/spa/DashboardWaiting.vue'
 import AgentSettings from '../src/spa/AgentSettings.vue'
+import { updateAi } from '../src/spa/workspace-ai'
 
 vi.mock('../../public_html/todo/static/style.css?raw', () => ({default:''}))
 vi.mock('../../public_html/assets/growth-model.js', () => ({dimensions:[]}))
@@ -21,11 +22,13 @@ const server = vi.fn(async (url:string, options:RequestInit={}) => {
     if (fail) return {ok:false,json:async()=>({})}
     if (url.startsWith('/agent-tokens.php')) return ok(method==='DELETE' ? {...agents.find(agent=>agent.id===id),revoked_at:2} : {id:'new',name:body.name,scopes:body.scopes,created_at:1,expires_at:Date.now()+1e9,last_used_at:null,revoked_at:null,token:'lifeos_agent_secret'})
     if (url.startsWith('/todo-plans.php')) return ok({...plan,...body})
+    if (url.startsWith('/about-you.php')) return ok({health:{better:'',lines:[]}})
     if (body.action==='take_back') { handoff = null; waiting = waiting.filter(item=>item.todo_id!==id); return ok(null) }
     handoff = row({state:'ready',purpose:body.purpose ?? 'work'})
     return ok({handoff,activity})
   }
   if (url.startsWith('/agent-tokens.php')) return ok(agents)
+  if (url.startsWith('/finance-analysis.php')) return new Promise<never>(()=>{})
   if (url.startsWith('/todo-plans.php')) return ok(id ? plan : {tasks:[]})
   return ok(id ? {handoff,activity} : waiting)
 })
@@ -96,6 +99,16 @@ describe('Handing off a todo',()=>{
     await press('Accept plan','.plan')
     expect(handoffPosts().map(post=>post.body.action)).toEqual(['take_back'])
     expect(tasks()[0].done).toBe(false)
+  })
+  it('plans with one click while the planner is on',async()=>{
+    updateAi({features:{planner:{enabled:true,model:'m'}}} as any)
+    try {
+      await open()
+      expect(wrapper.get('.handoff summary').text()).toBe('Other help')
+      await press('Plan it')
+      expect(handoffPosts()).toMatchObject([{body:{action:'give',purpose:'plan'}}])
+      expect(wrapper.get('.handoff-status').text()).toContain('The planner will start on it shortly.')
+    } finally { updateAi(undefined) }
   })
   it('copies a brief for assistants without a connection',async()=>{
     activity = [{author:'user',agent_name:null,kind:'answer',content:'Joint',created_at:1}]

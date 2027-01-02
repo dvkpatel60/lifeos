@@ -45,7 +45,7 @@ function fromTodo(answer, source) {
 }
 
 /** A search engine sees these, so nothing that could identify a person. */
-const phrase = value => {
+export const phrase = value => {
   const clean = text(value, 'searches', 120)
   if (/\S@\S|\d{5,}/.test(clean)) throw new Error('"searches" must not contain addresses, account numbers or anything else personal.')
   return clean

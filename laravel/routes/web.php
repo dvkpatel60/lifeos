@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use LifeOS\Http\Controllers\AboutYouController;
 use LifeOS\Http\Controllers\AgentTokensController;
 use LifeOS\Http\Controllers\ApiController;
 use LifeOS\Http\Controllers\AssistantChatController;
@@ -11,12 +12,14 @@ use LifeOS\Http\Controllers\AuthController;
 use LifeOS\Http\Controllers\CredentialsController;
 use LifeOS\Http\Controllers\HabitsController;
 use LifeOS\Http\Controllers\KanbanController;
+use LifeOS\Http\Controllers\DimensionOrderController;
 use LifeOS\Http\Controllers\FinanceAnalysisController;
 use LifeOS\Http\Controllers\MailController;
 use LifeOS\Http\Controllers\NotepadHistoryController;
 use LifeOS\Http\Controllers\NotepadSharesController;
 use LifeOS\Http\Controllers\SharedNoteController;
 use LifeOS\Http\Controllers\ObligationsController;
+use LifeOS\Http\Controllers\PlannerNotesController;
 use LifeOS\Http\Controllers\StateController;
 use LifeOS\Http\Controllers\TimeLogsController;
 use LifeOS\Http\Controllers\TodoHandoffsController;
@@ -37,6 +40,7 @@ Route::match(['get', 'post'], '/login.php', [AuthController::class, 'login']);
 Route::any('/logout.php', [AuthController::class, 'logout']);
 Route::middleware(BrowserAccount::class)->group(function (): void {
     Route::any('/state.php', StateController::class);
+    Route::any('/planner-notes.php', PlannerNotesController::class);
     Route::post('/assistant-chat.php/{action}', AssistantChatController::class)->whereIn('action', ['message', 'apply', 'cancel']);
     Route::get('/time-logs.php', TimeLogsController::class);
     Route::post('/time-logs.php/{action}', TimeLogsController::class)->whereIn('action', ['start', 'switch', 'stop', 'session']);
@@ -54,6 +58,8 @@ Route::middleware(BrowserAccount::class)->group(function (): void {
     Route::any('/todo-handoffs.php', TodoHandoffsController::class);
     Route::any('/assistant-chats.php', AssistantChatsController::class);
     Route::any('/todo-plans.php', TodoPlansController::class);
+    Route::any('/about-you.php', AboutYouController::class);
+    Route::any('/dimension-order.php', DimensionOrderController::class);
     Route::any('/users.php', UsersController::class);
     Route::any('/weather.php', WeatherController::class);
     Route::get('/{path?}', AssetController::class)->where('path', '.*');

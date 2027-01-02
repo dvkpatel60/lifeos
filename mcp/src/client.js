@@ -6,10 +6,11 @@ export class LifeOsError extends Error {
   }
 }
 
-export function createClient({ baseUrl = process.env.LIFEOS_BASE_URL, token = process.env.LIFEOS_API_TOKEN, timeoutMs = Number(process.env.LIFEOS_MCP_TIMEOUT_MS || 10000), fetchImpl = fetch } = {}) {
+export function createClient({ baseUrl = process.env.LIFEOS_BASE_URL, token = process.env.LIFEOS_API_TOKEN, timeoutMs = Number(process.env.LIFEOS_MCP_TIMEOUT_MS || 10000), fetchImpl = fetch, internalHost = '' } = {}) {
   let base;
   try { base = new URL(baseUrl); } catch { throw new LifeOsError('configuration_error', 'Set LIFEOS_BASE_URL to the app origin.'); }
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(base.hostname);
+  // internalHost: LifeOS on a private container network, where the token does not leave this machine.
+  const local = ['localhost', '127.0.0.1', '[::1]', ...(internalHost ? [internalHost] : [])].includes(base.hostname);
   if ((base.protocol !== 'https:' && !(local && base.protocol === 'http:')) || base.username || base.password || base.search || base.hash || base.pathname !== '/') throw new LifeOsError('configuration_error', 'Use an HTTPS app origin, or HTTP localhost for development.');
   if (!token || token.length < 32 || /\s/.test(token) || token === 'replace-with-a-long-random-token') throw new LifeOsError('configuration_error', 'Set a dedicated LIFEOS_API_TOKEN of at least 32 characters.');
   if (!Number.isInteger(timeoutMs) || timeoutMs < 100 || timeoutMs > 120000) throw new LifeOsError('configuration_error', 'Timeout must be 100–120000 milliseconds.');

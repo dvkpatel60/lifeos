@@ -21,6 +21,7 @@ export const EXTRA_KEYS = [
   'AI providers', 'AI features', 'Chat', 'Email summary', 'Finance suggestions', 'Planner', 'Your messages, and the records needed to answer them, go to this provider.', 'The last 24 hours of email go to this provider once a day.',
   'Totals and category names go to this provider when you ask for suggestions.', 'The title, notes and subtasks of a todo you ask it to plan go to this provider.', 'Paused: choose a provider and model.', 'Paused: enter the prices of this model. Its limit needs them.',
   'Paused: this model has no fixed price, so its limit cannot be kept. Choose another model.', 'Paused: too little is left of a monthly limit.',
+  'The planner is starting…', 'The planner is running.', 'The planner is not running. Start LifeOS again with “docker compose up -d”.', 'The planner will start on it shortly.', 'Other help',
   'Can plan with your AI', 'Can read and work', 'Can only read',
   'This model has no fixed price. Choose another model.', 'OpenRouter does not list this model. Choose one from the list.',
   'Yearly', 'weeks', 'months', 'years', 'Recorded', 'Undid', 'Restored', 'Deleted',

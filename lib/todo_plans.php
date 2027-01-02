@@ -9,6 +9,8 @@ require_once __DIR__ . '/todo_priority.php';
 
 /** The same IDs as public_html/assets/growth-model.js. */
 const TODO_DIMENSIONS = ['spirituality', 'health', 'relationships', 'finance', 'self-growth', 'rest'];
+/** Where the user's order of these is saved; see dimension_order.php. */
+const TODO_ORDER_KEY = 'dimension_order';
 const TODO_ROUTES = ['drop', 'app', 'handoff', 'you'];
 const TODO_PLAN_STATES = ['none', 'proposed', 'accepted', 'dismissed'];
 const TODO_DATE_CERTAINTY = ['official', 'inferred', 'user'];
@@ -353,20 +355,33 @@ function todo_rank_input(array $task, array $plan): array
         'created_at' => is_numeric($task['createdAt'] ?? null) ? (int) $task['createdAt'] : 0] + array_intersect_key($plan, array_flip($inputs));
 }
 
-/** The account's open todos, most urgent first. "Today" is the account's own day. */
-function todo_ranking(PDO $db, StateStore $store, ?DateTimeImmutable $now = null): array
+/** @return list<string> parts of life, most important first; empty while the user has no order */
+function todo_dimension_order(StateStore $store): array
 {
-    return life_os_with_workspace_dates($store, function () use ($db, $store, $now): array {
-        $today = api_today($now);
-        $tasks = todo_documents($store);
-        $plans = [];
-        foreach (todo_select($db, 'SELECT * FROM todo_plans WHERE user_id = ?') as $row) $plans[$row['todo_id']] = todo_plan_row($row);
-        $progress = todo_floor_progress($db, $store, $tasks, $plans, $today);
-        $below = array_keys(array_filter($progress, static fn ($floor) => $floor['done'] < $floor['minimum']));
-        $open = [];
-        foreach ($tasks as $id => $task) if (($task['done'] ?? false) !== true) $open[] = todo_rank_input($task, $plans[$id] ?? []);
+    return array_values(array_intersect($store->get(TODO_ORDER_KEY, []), TODO_DIMENSIONS));
+}
+
+/** Everything the formula needs. Call it inside life_os_with_workspace_dates(). */
+function todo_ranking_inputs(PDO $db, StateStore $store, ?DateTimeImmutable $now): array
+{
+    $today = api_today($now);
+    $tasks = todo_documents($store);
+    $plans = [];
+    foreach (todo_select($db, 'SELECT * FROM todo_plans WHERE user_id = ?') as $row) $plans[$row['todo_id']] = todo_plan_row($row);
+    $progress = todo_floor_progress($db, $store, $tasks, $plans, $today);
+    $open = [];
+    foreach ($tasks as $id => $task) if (($task['done'] ?? false) !== true) $open[] = todo_rank_input($task, $plans[$id] ?? []);
+    return ['today' => $today, 'tasks' => $tasks, 'plans' => $plans, 'progress' => $progress, 'open' => $open, 'blockers' => todo_blockers($db, $tasks),
+        'below' => array_keys(array_filter($progress, static fn ($floor) => $floor['done'] < $floor['minimum'])), 'order' => todo_dimension_order($store)];
+}
+
+/** The account's open todos, most urgent first. "Today" is the account's own day. $order replaces the saved one, to try it out. */
+function todo_ranking(PDO $db, StateStore $store, ?DateTimeImmutable $now = null, ?array $order = null): array
+{
+    return life_os_with_workspace_dates($store, function () use ($db, $store, $now, $order): array {
+        ['today' => $today, 'tasks' => $tasks, 'plans' => $plans, 'progress' => $progress] = $inputs = todo_ranking_inputs($db, $store, $now);
         $ranked = array_map(static fn ($row) => $row + ['route' => $plans[$row['id']]['route'] ?? null, 'estimateMinutes' => $plans[$row['id']]['estimate_minutes'] ?? null],
-            todo_rank($open, todo_blockers($db, $tasks), $below, $today));
+            todo_rank($inputs['open'], $inputs['blockers'], $inputs['below'], $today, $order ?? $inputs['order']));
         return ['today' => $today, 'tasks' => $ranked, 'minimums' => $progress, 'suggestion' => todo_suggestion($db, $store, $tasks, $progress, $ranked, $today)];
     });
 }

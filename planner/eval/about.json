@@ -1,0 +1,76 @@
+{
+  "finance": {
+    "situation": [
+      "Two incomes, both full time",
+      "Rents an apartment",
+      "Has an emergency fund of two months"
+    ],
+    "better_means": "Lowest total cost over a year, not the lowest price today",
+    "goal": null,
+    "importance": 1,
+    "neglected": false,
+    "other_todos_due_this_week": 4,
+    "minutes_they_need": 240
+  },
+  "health": {
+    "situation": [
+      "No family doctor yet",
+      "Mild knee pain when running",
+      "Free before 8 in the morning"
+    ],
+    "better_means": "A habit that survives a busy week",
+    "goal": null,
+    "importance": 2,
+    "neglected": true,
+    "other_todos_due_this_week": 4,
+    "minutes_they_need": 240
+  },
+  "relationships": {
+    "situation": [
+      "Parents live in another time zone",
+      "Two close friends nearby with small children"
+    ],
+    "better_means": "Time together without screens",
+    "goal": null,
+    "importance": null,
+    "neglected": false,
+    "other_todos_due_this_week": 4,
+    "minutes_they_need": 240
+  },
+  "self-growth": {
+    "situation": [
+      "Learns best by doing",
+      "Has about three hours a week"
+    ],
+    "better_means": "Something finished rather than something started",
+    "goal": null,
+    "importance": null,
+    "neglected": false,
+    "other_todos_due_this_week": 4,
+    "minutes_they_need": 240
+  },
+  "rest": {
+    "situation": [
+      "No car",
+      "Likes small groups"
+    ],
+    "better_means": "Little planning and low cost",
+    "goal": null,
+    "importance": null,
+    "neglected": false,
+    "other_todos_due_this_week": 4,
+    "minutes_they_need": 240
+  },
+  "spirituality": {
+    "situation": [
+      "New to the city and has no community yet",
+      "Works on some weekends"
+    ],
+    "better_means": "A regular practice, even if it is short",
+    "goal": null,
+    "importance": null,
+    "neglected": false,
+    "other_todos_due_this_week": 4,
+    "minutes_they_need": 240
+  }
+}

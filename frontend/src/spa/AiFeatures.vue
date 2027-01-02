@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AiAmount from './AiAmount.vue'
 import AiSwitcher from './AiSwitcher.vue'
+import PlannerNotes from './PlannerNotes.vue'
 import FinanceIcon from './FinanceIcon.vue'
-import { OPENROUTER, aiConfig, loadAi, money, postAi, updateAi, type AiConfig, type AiFeature, type AiFeatureChoice } from './workspace-ai'
+import { OPENROUTER, aiConfig, isFreeModel, loadAi, money, postAi, updateAi, type AiConfig, type AiFeature, type AiFeatureChoice } from './workspace-ai'
 
 const props = withDefaults(defineProps<{t:(s:string,args?:Record<string,string>)=>string; number?:(n:number)=>string}>(),{number:String})
 const busy = ref(false), error = ref('')
@@ -28,6 +29,16 @@ const rows = computed(()=>FEATURES.flatMap(item=>{
   return use ? [{...item,use,paused:PAUSED[use.state]}] : []
 }))
 const planner = computed(()=>aiConfig.value?.planner)
+const PRESENCE:Record<string,string> = {
+  starting:'The planner is starting…',
+  running:'The planner is running.',
+  stopped:'The planner is not running. Start LifeOS again with “docker compose up -d”.',
+}
+const presence = computed(()=>aiConfig.value?.plannerPresence)
+const START_CHECK = 5000
+let startCheck:ReturnType<typeof setInterval>|undefined
+watch(presence,now=>{ clearInterval(startCheck); if (now==='starting') startCheck = setInterval(()=>{ if (!busy.value) void loadAi() },START_CHECK) },{immediate:true})
+onBeforeUnmount(()=>clearInterval(startCheck))
 // OpenRouter tells what each request cost; for other providers LifeOS needs their prices.
 const counted = (use:AiFeatureChoice) => use.baseUrl===OPENROUTER || !!use.price || use.spent>0
 const asksPrice = (use:AiFeatureChoice) => use.limited && !!use.model && use.baseUrl!==OPENROUTER
@@ -53,11 +64,14 @@ const savePrice = (use:AiFeatureChoice, side:'input'|'output') => async(amount:n
   draft.value = {...draft.value,[priceKey(use)]:price}
   return price.input===null || price.output===null || post({action:'price',id:use.connection,model:use.model,...price})
 }
-async function savePlanner(change:{research?:boolean; region?:string}, event:Event) {
+const stores = computed(()=>(planner.value?.stores ?? []).join(', '))
+const storeList = (event:Event) => (event.target as HTMLInputElement).value.split(/[\s,;]+/).filter(Boolean)
+async function savePlanner(change:{research?:boolean; region?:string; stores?:string[]; records?:boolean}, event:Event) {
   const field = event.target as HTMLInputElement
   if (await post({action:'planner',...planner.value,...change})) return
-  if (change.research!==undefined) field.checked = planner.value!.research
-  else field.value = planner.value!.region
+  if (change.records!==undefined) field.checked = planner.value!.records!==false
+  else if (change.research!==undefined) field.checked = planner.value!.research
+  else field.value = change.stores ? stores.value : planner.value!.region
 }
 onMounted(()=>loadAi())
 </script>
@@ -87,6 +101,9 @@ onMounted(()=>loadAi())
           </fieldset>
           <p v-if="counted(use)||!asksPrice(use)" class="used">{{counted(use)?t('{spent} used this month.',{spent:money(use.spent)}):t('Costs are not counted for this provider unless a limit is set.')}}</p>
           <template v-if="id==='planner'&&planner">
+            <label class="check" for="plannerRecords"><input id="plannerRecords" type="checkbox" :checked="planner.records!==false" :disabled="busy" @change="savePlanner({records:($event.target as HTMLInputElement).checked},$event)"> <span>{{t('Consider my budget, schedule, goals and habits')}}</span></label>
+            <p class="hint">{{t('When a plan needs them, short summaries go to this provider. Never notes, email or single expenses.')}}</p>
+            <p v-if="planner.records!==false&&isFreeModel(use.model)" id="plannerFreeModel" class="status error">{{t('This is a free model. Its provider may keep what it is sent.')}}</p>
             <template v-if="use.baseUrl===OPENROUTER">
               <label class="check" for="plannerResearch"><input id="plannerResearch" type="checkbox" :checked="planner.research" :disabled="busy" @change="savePlanner({research:($event.target as HTMLInputElement).checked},$event)"> <span>{{t('Look things up on the web')}}</span></label>
               <p class="hint">{{t('Adds facts with their sources to a plan. Each search costs about one cent, also with a free model. Only short search phrases are sent to the search engine, never your todo.')}}</p>
@@ -94,9 +111,14 @@ onMounted(()=>loadAi())
                 <label for="plannerRegion">{{t('Your region')}} <span class="optional">{{t('optional')}}</span></label>
                 <input id="plannerRegion" :value="planner.region" maxlength="80" autocomplete="off" :disabled="busy" :placeholder="t('For example, Ontario, Canada')" @change="savePlanner({region:($event.target as HTMLInputElement).value.trim()},$event)">
                 <p class="hint">{{t('Used in searches, so that rules and prices fit where you live.')}}</p>
+                <label for="plannerStores">{{t('Stores you like')}} <span class="optional">{{t('optional')}}</span></label>
+                <input id="plannerStores" :value="stores" autocomplete="off" :disabled="busy" :placeholder="t('For example, sportchek.ca, costco.ca')" @change="savePlanner({stores:storeList($event)},$event)">
+                <p class="hint">{{t('For shopping todos, prices are compared here and at the stores of popular brands.')}}</p>
               </template>
             </template>
-            <details><summary>{{t('Start the planner')}}</summary>
+            <PlannerNotes :t="t"/>
+            <p v-if="presence&&PRESENCE[presence]" id="plannerPresence" class="hint" role="status">{{t(PRESENCE[presence])}}</p>
+            <details v-else-if="presence!=='off'"><summary>{{t('Start the planner')}}</summary>
               <ol>
                 <li>{{t('Under Agents, add an agent with the access “Plan with your AI” and copy its token.')}}</li>
                 <li>{{t('In the planner folder of LifeOS, copy .env.example to .env and paste the token.')}}</li>

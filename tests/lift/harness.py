@@ -3,8 +3,6 @@
 import glob
 import json
 import os
-import subprocess
-import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -59,14 +57,14 @@ class App:
         self.until(lambda: "login" not in self.driver.current_url, "sign-in")
 
     # Looking does not count as work.
-    def until(self, test, what):
+    def until(self, test, what, seconds=WAIT_SECONDS):
         def attempt(_):
             try:
                 return test()
             except StaleElementReferenceException:
                 return False
         try:
-            return WebDriverWait(self.driver, WAIT_SECONDS, 0.1).until(attempt)
+            return WebDriverWait(self.driver, seconds, 0.1).until(attempt)
         except TimeoutException:
             raise AssertionError(f"timed out waiting for {what}") from None
 
@@ -171,16 +169,6 @@ class Agent:
                 return json.load(response)["data"]
         except urllib.error.HTTPError as error:
             raise AssertionError(f"agent {path} answered {error.code}: {error.read()[:200]}") from None
-
-
-def run_planner(app, token):
-    """One round of the real planner, with its own token and nothing else of this machine."""
-    folder = os.path.join(os.path.dirname(__file__), "..", "..", "planner")
-    with tempfile.TemporaryDirectory() as state:
-        env = {"PATH": os.environ["PATH"], "LIFEOS_BASE_URL": app.base, "PLANNER_TOKEN": token, "PLANNER_STATE_DIR": state,
-               "PLANNER_SHOPPING_FILE": os.path.join(state, "none.json")}
-        done = subprocess.run(["node", "src/index.js", "--once"], cwd=folder, env=env, capture_output=True, text=True, timeout=60, check=False)
-    return done.stdout + done.stderr
 
 
 def label(item):

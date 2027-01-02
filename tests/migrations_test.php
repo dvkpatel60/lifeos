@@ -212,7 +212,7 @@ try {
 
     require_once dirname(__DIR__) . '/lib/todo_playbooks.php';
     playbook_save($v8, ['discipline' => 'Tax', 'expert_checks' => array_fill(0, 12, str_repeat('é', 300)), 'look_up' => array_fill(0, 12, str_repeat('😀', 300))]);
-    check(playbook_save($v8, ['discipline' => 'tax', 'expert_checks' => ['Credits']])['version'] === 2 && count(playbooks_list($v8)) === 1, 'MySQL keeps one playbook per discipline');
+    check(playbook_save($v8, ['discipline' => 'tax', 'expert_checks' => ['Credits']])['version'] === 2 && count(playbooks_list($v8)) === 1 + count(PLAYBOOK_NOTES), 'MySQL keeps one playbook per discipline');
 
     require_once dirname(__DIR__) . '/lib/planner_ai.php';
     ai_reserve($v8, '2027-01', 600, ['feature:chat' => null, 'provider:x' => 1000]);

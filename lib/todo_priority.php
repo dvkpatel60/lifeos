@@ -137,6 +137,7 @@ function todo_compare(array $a, array $b): int
     return (array_search($a['band'], TODO_BANDS, true) <=> array_search($b['band'], TODO_BANDS, true))
         ?: ($b['consequence'] <=> $a['consequence'])
         ?: ($b['belowMinimum'] <=> $a['belowMinimum'])
+        ?: (($a['standing'] ?? 0) <=> ($b['standing'] ?? 0))
         ?: todo_compare_ratio($a['ratio'], $b['ratio'])
         ?: ($b['priority'] <=> $a['priority'])
         ?: strcmp($a['due'] ?: '9999', $b['due'] ?: '9999')
@@ -184,19 +185,39 @@ function todo_known_blockers(array $blockers, array $rows): array
 }
 
 /**
+ * Where the user puts this part of life, counted in halves. A todo without one stands in the middle: not knowing
+ * is no reason to push it down.
+ *
+ * @param list<string> $order parts of life, most important first; empty when the user set none
+ */
+function todo_standing(array $row, array $order): array
+{
+    $place = array_search($row['dimensionId'], $order, true);
+    return ['standing' => $place === false ? count($order) - 1 : $place * 2] + $row;
+}
+
+/** @return array{0:list<array>,1:array<string,list<string>>} the sorted rows and the links that count */
+function todo_ranked_rows(array $tasks, array $blockers, array $belowMinimum, string $today, array $order = []): array
+{
+    $rows = [];
+    foreach ($tasks as $task) $rows[(string) $task['id']] = todo_standing(todo_assess($task, $today, $belowMinimum), $order);
+    $known = todo_known_blockers($blockers, $rows);
+    $sorted = array_values(todo_inherit_bands($rows, $known));
+    usort($sorted, todo_compare(...));
+    return [$sorted, $known];
+}
+
+/**
  * @param list<array> $tasks open todos: id, title, due, priority, created_at, and any of the plan inputs
  * @param array<string,list<string>> $blockers blocking todo IDs by blocked todo ID; unknown IDs are ignored
  * @param list<string> $belowMinimum dimensions that have not reached their weekly minimum
+ * @param list<string> $order parts of life, most important first
  * @return list<array> most urgent first
  */
-function todo_rank(array $tasks, array $blockers, array $belowMinimum, string $today): array
+function todo_rank(array $tasks, array $blockers, array $belowMinimum, string $today, array $order = []): array
 {
-    $rows = [];
-    foreach ($tasks as $task) $rows[(string) $task['id']] = todo_assess($task, $today, $belowMinimum);
-    $known = todo_known_blockers($blockers, $rows);
-    $rows = todo_inherit_bands($rows, $known);
-    $sorted = array_values($rows);
-    usort($sorted, todo_compare(...));
+    [$sorted, $known] = todo_ranked_rows($tasks, $blockers, $belowMinimum, $today, $order);
+    $rows = array_combine(array_map(strval(...), array_column($sorted, 'id')), $sorted);
     $ranked = [];
     foreach ($sorted as $index => $row) {
         $blockedBy = $known[$row['id']] ?? [];
