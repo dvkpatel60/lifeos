@@ -336,6 +336,49 @@ def planner(app):
     return [cost("actions to set up once", setup.actions), cost("actions to ask for a plan", helped.actions)]
 
 
+def priorities(app):
+    """Say once what matters most, see what that changes before saving, and let the app check itself against your own choices."""
+    parts = {"Pay the hydro bill": "finance", "Compare savings accounts": "finance", "Review the budget": "finance", "Go for a run": "health",
+             "Book a check-up": "health", "Call Mum": "relationships", "Plan a dinner with friends": "relationships"}
+    seed_todos(app, [task(f"p{index}", title, day(app, 1) if "hydro" in title else "") for index, title in enumerate(parts)])
+    for index, dimension in enumerate(parts.values()):
+        plan(app, f"p{index}", dimension_id=dimension)
+
+    def put_health_first():
+        app.fresh("settings")
+        app.click(".settings-nav a", "Priorities")
+        # Health starts second, after Religion & Spirituality.
+        app.click("#priorities [aria-label='Move Health up']")
+        app.find("#orderPreview .moved", "Go for a run")
+        app.shot("priorities-preview")
+        app.click("#saveOrder")
+        app.find("#priorities .status", "Saved")
+
+    chosen = app.measure(put_health_first)
+    app.fresh("todo")
+    first = app.until(lambda: len(app.all("#nowList .task")) >= 3 and [item.text for item in app.all("#nowList .task")][:3], "Do next")
+    holds("hydro" in first[0], "The bill due tomorrow lost its place to the order")
+    holds("run" in first[1] and "check-up" in first[2], "Do next does not follow the order: " + " / ".join(first))
+
+    # Someone who would rather see people than exercise.
+    wants = ["hydro", "Mum", "friends"]
+    app.fresh("settings")
+    app.click(".settings-nav a", "Priorities")
+    app.click("#checkOrder")
+    while app.all("#orderQuestion"):
+        options = app.all("#orderQuestion .choice")
+        asked = [option.text for option in options]
+        pick = next((index for want in wants for index, text in enumerate(asked) if want in text), 0)
+        options[pick].click()
+        app.until(lambda: app.all("#orderResult") or [item.text for item in app.all("#orderQuestion .choice")] not in ([], asked), "the next question")
+    app.find("#orderResult", "agreed with you")
+    app.shot("priorities-check")
+    saved = app.call("/dimension-order.php")["data"]["order"]
+    expect(saved[0], "health", "the order after a check, which never changes it")
+    app.call("/dimension-order.php", "POST", {"action": "save", "order": None})
+    return [cost("actions to put one part of life first", chosen.actions), counted("todos to move by hand", 2, 0)]
+
+
 def revisions(app):
     return {"edi_obligations_v1": None, **app.call("/state.php")["revisions"]}
 
@@ -597,7 +640,7 @@ def undo(app):
 
 
 SCENARIOS = {
-    "Do next": now_view, "Plan": plan_panel, "Agents": hand_off, "Chat": chat, "Planner": planner, "AI features": ai_controls, "Alerts": alerts, "Calendar": calendar, "Overview": overview,
+    "Do next": now_view, "Priorities": priorities, "Plan": plan_panel, "Agents": hand_off, "Chat": chat, "Planner": planner, "AI features": ai_controls, "Alerts": alerts, "Calendar": calendar, "Overview": overview,
     "Finance": finance, "Goals and habits": goals_and_habits, "Kanban": kanban, "Notepad": notepad, "Growth review": growth,
     "Time log": time_log, "Undo": undo,
 }

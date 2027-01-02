@@ -83,6 +83,7 @@ jobs:
           php tests/todo_playbooks_test.php
           php tests/planner_ai_test.php
           php tests/planner_access_test.php
+          php tests/dimension_order_test.php
 
       - name: Run MySQL migration regressions
         env:
