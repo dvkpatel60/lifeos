@@ -67,6 +67,18 @@ describe('AI features',()=>{
     await wrapper.get('#aiPriceOutput-mail').setValue('2.5'); await flushPromises()
     expect(posts).toEqual([{action:'price',id:2,model:'gem',input:1,output:2.5}])
   })
+  it('says whether the planner is at work, and explains the setup only where it is needed',async()=>{
+    config.features.planner = use(router,{limit:5,limited:true})
+    for (const [presence,text] of [['running','is running'],['stopped','docker compose up -d']]) {
+      config.plannerPresence = presence; await show()
+      expect(wrapper.get('#plannerPresence').text()).toContain(text)
+      expect(row('planner').text()).not.toContain('Start the planner')
+      wrapper.unmount()
+    }
+    config.plannerPresence = 'manual'; await show()
+    expect(wrapper.find('#plannerPresence').exists()).toBe(false)
+    expect(row('planner').text()).toContain('Start the planner')
+  })
   it('offers web research only with OpenRouter',async()=>{
     config.features.planner = use(router,{limit:5,limited:true}); await show()
     await wrapper.get('#plannerRegion').setValue(' Ontario '); await flushPromises()

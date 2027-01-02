@@ -232,6 +232,8 @@ assert.deepEqual(Object.entries((await ai({action:'feature', feature:'finance', 
 await ai({action:'feature', feature:'planner', limit:null}, 422);
 await ai({action:'provider_limit', id:999999, limit:1}, 404);
 assert.deepEqual((await ai({action:'planner', research:false, region:'Testland'})).planner, {research:false, region:'Testland'});
+assert.equal((await ai({action:'feature', feature:'planner', enabled:true})).plannerPresence, 'manual');
+await ai({action:'feature', feature:'planner', enabled:false});
 assert.equal((await ai({action:'feature', feature:'chat', enabled:false})).features.chat.state, 'off');
 assert.match((await request('/assistant-chat.php/message', {...auth, method:'POST', want:409, body:{message:'hi'}})).data.error, /switched off/);
 await ai({action:'feature', feature:'chat', enabled:true});
@@ -341,7 +343,7 @@ assert.match(looked.reply,/^Seen: \{"today"/);
 assert.match(looked.reply,/"looking_at":\{"page":"todo"\}/);
 assert.equal(looked.partial,false);
 await chat('message',{message:'Tools: rank',view:{page:'nowhere'}},{want:422});
-assert.deepEqual(Object.keys(savedAi).sort(),['baseUrl','connections','csrf','features','hasKey','model','planner','provider','providers']);
+assert.deepEqual(Object.keys(savedAi).sort(),['baseUrl','connections','csrf','features','hasKey','model','planner','plannerPresence','provider','providers']);
 accounts.returning = new Map();
 const visit = await login('returning', owner, secret);
 assert.equal((await aiSettings('returning')).model,'test/chat');

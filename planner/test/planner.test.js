@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, test } from 'node:test'
-import { ConfigError, readConfig } from '../src/config.js'
+import { ConfigError, readConfig, readTokens } from '../src/config.js'
 import { createModel, ModelError } from '../src/model.js'
 import { numbers, validBrief, validPlan } from '../src/schema.js'
 import { BudgetError, openState, StoppedError } from '../src/state.js'
@@ -172,8 +172,22 @@ test('links, prices and rates from memory are refused, unless the user wrote the
 })
 
 test('needs only a limited token', () => {
-  assert.deepEqual(Object.keys(readConfig(env)), ['baseUrl', 'token', 'shopping', 'stateDir'])
+  assert.deepEqual(Object.keys(readConfig(env)), ['baseUrl', 'internalHost', 'accessDir', 'token', 'shopping', 'stateDir'])
   for (const token of ['', 'f'.repeat(64)]) assert.throws(() => readConfig({ ...env, PLANNER_TOKEN: token }), ConfigError)
+})
+
+test('beside LifeOS, works for every account that switched planning on', () => {
+  const config = readConfig({ PLANNER_ACCESS_DIR: dir, PLANNER_SHOPPING_FILE: '/nonexistent' })
+  assert.deepEqual(readTokens(config), [], 'nobody switched it on')
+  const other = 'lifeos_agent_' + 'b'.repeat(64)
+  writeFileSync(join(dir, '2.token'), other)
+  writeFileSync(join(dir, '1.token'), TOKEN + '\n')
+  writeFileSync(join(dir, '3.token'), 'f'.repeat(64))
+  writeFileSync(join(dir, 'new1a2b'), TOKEN)
+  assert.deepEqual(readTokens(config), [TOKEN, other])
+  rmSync(join(dir, '1.token'))
+  assert.deepEqual(readTokens(config), [other], 'switched off')
+  assert.deepEqual(readTokens(readConfig(env)), [TOKEN], 'a planner that was connected by hand')
 })
 
 test('asks at most two questions, once, and plans with the answer', async () => {
