@@ -63,11 +63,13 @@ const savePrice = (use:AiFeatureChoice, side:'input'|'output') => async(amount:n
   draft.value = {...draft.value,[priceKey(use)]:price}
   return price.input===null || price.output===null || post({action:'price',id:use.connection,model:use.model,...price})
 }
-async function savePlanner(change:{research?:boolean; region?:string}, event:Event) {
+const stores = computed(()=>(planner.value?.stores ?? []).join(', '))
+const storeList = (event:Event) => (event.target as HTMLInputElement).value.split(/[\s,;]+/).filter(Boolean)
+async function savePlanner(change:{research?:boolean; region?:string; stores?:string[]}, event:Event) {
   const field = event.target as HTMLInputElement
   if (await post({action:'planner',...planner.value,...change})) return
   if (change.research!==undefined) field.checked = planner.value!.research
-  else field.value = planner.value!.region
+  else field.value = change.stores ? stores.value : planner.value!.region
 }
 onMounted(()=>loadAi())
 </script>
@@ -104,6 +106,9 @@ onMounted(()=>loadAi())
                 <label for="plannerRegion">{{t('Your region')}} <span class="optional">{{t('optional')}}</span></label>
                 <input id="plannerRegion" :value="planner.region" maxlength="80" autocomplete="off" :disabled="busy" :placeholder="t('For example, Ontario, Canada')" @change="savePlanner({region:($event.target as HTMLInputElement).value.trim()},$event)">
                 <p class="hint">{{t('Used in searches, so that rules and prices fit where you live.')}}</p>
+                <label for="plannerStores">{{t('Stores you like')}} <span class="optional">{{t('optional')}}</span></label>
+                <input id="plannerStores" :value="stores" autocomplete="off" :disabled="busy" :placeholder="t('For example, sportchek.ca, costco.ca')" @change="savePlanner({stores:storeList($event)},$event)">
+                <p class="hint">{{t('For shopping todos, prices are compared here and at the stores of popular brands.')}}</p>
               </template>
             </template>
             <p v-if="presence&&PRESENCE[presence]" id="plannerPresence" class="hint" role="status">{{t(PRESENCE[presence])}}</p>

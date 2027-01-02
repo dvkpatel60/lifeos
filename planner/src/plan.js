@@ -1,6 +1,6 @@
 import { tellsAbout } from './about.js'
 import { researchFacts } from './research.js'
-import { researchShopping } from './shopping.js'
+import { findDeals } from './deals.js'
 import { validBrief, validPlan, validTriage } from './schema.js'
 
 /** The user has to answer before the plan can be written. */
@@ -33,12 +33,13 @@ const BRIEF = `Prepare what someone needs to know before planning a todo. Do not
 "stakes": what goes wrong if the plan is bad
 "searches": when "can_search" is true, up to 3 short web search phrases that together find the answers to look_up, such as "tax filing deadline self-employed Canada 2027"; with "region" where rules or prices depend on it. Only general words: never names, addresses, amounts or anything else about the user. Otherwise an empty list.
 "questions": at most 2 objects with "question" and "default", only when the answer changes the steps of the plan and nothing in the todo or the conversation answers it. Usually an empty list. "default" is the answer you would assume.
+When "shopping" is present, the todo is about buying something. Ask about size and style for the person it is for, and about the budget, unless the todo, the conversation or "about_user" says it. The default for the budget is that there is no fixed limit, without an amount.
 "playbook", when present, holds what was useful for earlier todos in this field. Keep what applies and add what is missing. Keep "expert_checks", "look_up" and "source_standard" general, without details of this user.
 ${ABOUT} Never ask what it already answers, and never put anything from it into "searches".`
 
 const PLAN = `Write a short plan for a todo. ${DATA}
 Be concrete: each step is one action that can be started right away, in the order to do them. The first step takes at most 15 minutes. Leave out advice, motivation and anything obvious.
-"offers", when present, are live prices that were just checked, cheapest total first. Only those may be used. An empty list means that nothing reliable was found.
+"offers", when present, are live prices that were just checked, cheapest total first per item. Only those may be used. An empty list means that nothing reliable was found. Recommend the best value within "budget": the lowest total that still fits what the user wants. "brands" are popular now.
 "findings", when present, are facts that were just looked up. Use them, and do not make looking them up a step again.
 You cannot look anything else up. Never state other links, prices, rates, or official rules or dates from memory; make checking them a step.
 Calls and heartfelt messages to people close to the user stay with the user.
@@ -65,7 +66,7 @@ const joined = (items, key) => items.length === 1 ? items[0][key] : items.map((i
  * Returns what to propose in LifeOS and what to report to the user, or throws QuestionError.
  * research: { region } when LifeOS can look things up, else null.
  * about(dimension): what the user wrote about that part of life, or null. Web searches and playbooks never get any of it.
- * playbooks: { all: [{ discipline, … }], save(playbook) }. shopping is the owner's list of stores; without it, prices are not looked up. useBrief is switched off only to measure what the brief adds.
+ * playbooks: { all: [{ discipline, … }], save(playbook) }. shopping: { region, currency, stores } the user likes; without it, prices are not looked up. useBrief is switched off only to measure what the brief adds.
  */
 export async function planTodo({ ask, detail, today, playbooks = { all: [], save: async () => {} }, shopping = null, research = null, about = async () => null, onProgress = async () => {}, useBrief = true, mayAsk = true }) {
   const { todo, plan, activity } = detail
@@ -88,7 +89,7 @@ export async function planTodo({ ask, detail, today, playbooks = { all: [], save
   if (useBrief) {
     await onProgress('Working out what matters for this todo.')
     const known = playbooks.all.find(item => item.discipline === discipline)
-    const { questions, ...rest } = await ask(BRIEF, { ...input, can_search: !!research, region: research?.region ?? '', ...(known && { playbook: { expert_checks: known.expert_checks, look_up: known.look_up, source_standard: known.source_standard } }) }, validBrief(source))
+    const { questions, ...rest } = await ask(BRIEF, { ...input, ...(shopping && research && phrase && { shopping: phrase }), can_search: !!research, region: research?.region ?? '', ...(known && { playbook: { expert_checks: known.expert_checks, look_up: known.look_up, source_standard: known.source_standard } }) }, validBrief(source))
     brief = { ...rest, searches: shared(rest.searches) }
     if (!personal(brief.source_standard)) await playbooks.save({ discipline, expert_checks: shared(brief.expert_checks), look_up: shared(brief.look_up), source_standard: brief.source_standard })
     // One round of questions per todo: after that, the plan works with what is known.
@@ -100,12 +101,12 @@ export async function planTodo({ ask, detail, today, playbooks = { all: [], save
   }
   let prices
   if (shopping && research && phrase) {
-    await onProgress('Looking up prices.')
-    prices = await researchShopping({ ask, phrase, todo: { ...input.todo, conversation: input.conversation }, shopping })
+    await onProgress('Looking up what is popular, and prices.')
+    prices = await findDeals({ ask, todo: { ...input.todo, conversation: input.conversation, wanted: phrase }, about: user, today, shopping, personal })
   }
   await onProgress('Writing the plan.')
   const { searches, ...kept } = brief ?? {}
-  const context = { ...input, ...(brief && { brief: kept }), ...(facts?.findings.length && { findings: facts.findings }), ...(prices && { offers: prices.offers }) }
+  const context = { ...input, ...(brief && { brief: kept }), ...(facts?.findings.length && { findings: facts.findings }), ...(prices && { offers: prices.offers, brands: prices.brands, budget: prices.budget }) }
   const known = [source, JSON.stringify(facts?.findings ?? []), JSON.stringify(prices?.offers ?? [])].join('\n')
   const draft = await ask(PLAN, context, validPlan(known))
   await onProgress('Checking the plan.')

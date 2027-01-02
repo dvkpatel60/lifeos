@@ -248,7 +248,8 @@ await request('/finance-analysis.php', {session:'owner', method:'POST', want:403
 assert.deepEqual(Object.entries((await ai({action:'feature', feature:'finance', enabled:false})).features).map(([name, {enabled}]) => [name, enabled]), [['chat',true],['mail',true],['finance',false],['planner',false]]);
 await ai({action:'feature', feature:'planner', limit:null}, 422);
 await ai({action:'provider_limit', id:999999, limit:1}, 404);
-assert.deepEqual((await ai({action:'planner', research:false, region:'Testland'})).planner, {research:false, region:'Testland'});
+assert.deepEqual((await ai({action:'planner', research:false, region:'Testland', stores:['https://www.SportChek.ca/']})).planner, {research:false, region:'Testland', stores:['sportchek.ca']});
+await ai({action:'planner', research:false, stores:['not a store']}, 422);
 assert.equal((await ai({action:'feature', feature:'planner', enabled:true})).plannerPresence, 'manual');
 await ai({action:'feature', feature:'planner', enabled:false});
 assert.equal((await ai({action:'feature', feature:'chat', enabled:false})).features.chat.state, 'off');
