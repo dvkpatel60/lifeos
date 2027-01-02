@@ -1,3 +1,4 @@
+import { tellsAbout } from './about.js'
 import { researchFacts } from './research.js'
 import { researchShopping } from './shopping.js'
 import { validBrief, validPlan, validTriage } from './schema.js'
@@ -13,6 +14,8 @@ const INPUTS = `"dimension_id": "spirituality", "health", "relationships", "fina
 "consequence": 0 to 3, how bad it is if this is never done (0 nothing, 1 annoying, 2 costly, 3 serious for health, money, law or a relationship)
 "estimate_minutes": the user's own working time in total
 "lead_days": days spent waiting on others, such as processing times or appointments`
+
+const ABOUT = `"about_user", when present, is what the user wrote about this part of their life ("situation"), what a better result means to them ("better_means"), a goal this belongs to, and how full their week is. Fit the plan to it: skip what it already settles, and choose what "better_means" asks for. Use it silently: do not repeat it or comment on it.`
 
 const TRIAGE = `Decide whether a todo needs a plan. ${DATA}
 "trivial": true when it is one obvious action of under 30 minutes that needs no preparation
@@ -30,7 +33,8 @@ const BRIEF = `Prepare what someone needs to know before planning a todo. Do not
 "stakes": what goes wrong if the plan is bad
 "searches": when "can_search" is true, up to 3 short web search phrases that together find the answers to look_up, such as "tax filing deadline self-employed Canada 2027"; with "region" where rules or prices depend on it. Only general words: never names, addresses, amounts or anything else about the user. Otherwise an empty list.
 "questions": at most 2 objects with "question" and "default", only when the answer changes the steps of the plan and nothing in the todo or the conversation answers it. Usually an empty list. "default" is the answer you would assume.
-"playbook", when present, holds what was useful for earlier todos in this field. Keep what applies and add what is missing. Keep "expert_checks", "look_up" and "source_standard" general, without details of this user.`
+"playbook", when present, holds what was useful for earlier todos in this field. Keep what applies and add what is missing. Keep "expert_checks", "look_up" and "source_standard" general, without details of this user.
+${ABOUT} Never ask what it already answers, and never put anything from it into "searches".`
 
 const PLAN = `Write a short plan for a todo. ${DATA}
 Be concrete: each step is one action that can be started right away, in the order to do them. The first step takes at most 15 minutes. Leave out advice, motivation and anything obvious.
@@ -38,6 +42,7 @@ Be concrete: each step is one action that can be started right away, in the orde
 "findings", when present, are facts that were just looked up. Use them, and do not make looking them up a step again.
 You cannot look anything else up. Never state other links, prices, rates, or official rules or dates from memory; make checking them a step.
 Calls and heartfelt messages to people close to the user stay with the user.
+${ABOUT} When their week is full, keep the first step small.
 "summary": what the plan achieves and the one thing to watch, in at most three sentences
 ${INPUTS}
 "steps": 3 to 6 objects with
@@ -50,7 +55,7 @@ ${INPUTS}
 
 const CHECK = `Check and improve a plan that someone else wrote for a todo. ${DATA}
 "plan" is the plan to check. Return the whole corrected plan in the same form, with 3 to 6 steps.
-Look for: steps that are vague, in the wrong order or too large to start; filler; important points of "brief" that are missing; answers of the user that were ignored; times that are not realistic.
+Look for: steps that are vague, in the wrong order or too large to start; filler; important points of "brief" that are missing; answers of the user or parts of "about_user" that were ignored; times that are not realistic.
 Remove every link, price, rate, official rule or date that is not in "offers" or "findings" and that the user did not write, and make looking it up a step. Change nothing that is already good.
 ${PLAN.slice(PLAN.indexOf('"summary"'))}`
 
@@ -59,26 +64,33 @@ const joined = (items, key) => items.length === 1 ? items[0][key] : items.map((i
 /**
  * Returns what to propose in LifeOS and what to report to the user, or throws QuestionError.
  * research: { region } when LifeOS can look things up, else null.
+ * about(dimension): what the user wrote about that part of life, or null. Web searches and playbooks never get any of it.
  * playbooks: { all: [{ discipline, … }], save(playbook) }. shopping is the owner's list of stores; without it, prices are not looked up. useBrief is switched off only to measure what the brief adds.
  */
-export async function planTodo({ ask, detail, today, playbooks = { all: [], save: async () => {} }, shopping = null, research = null, onProgress = async () => {}, useBrief = true, mayAsk = true }) {
+export async function planTodo({ ask, detail, today, playbooks = { all: [], save: async () => {} }, shopping = null, research = null, about = async () => null, onProgress = async () => {}, useBrief = true, mayAsk = true }) {
   const { todo, plan, activity } = detail
   const input = { today, todo: { title: todo.title, notes: todo.notes.slice(0, MAX_NOTES), due: todo.due, subtasks: todo.subtasks.map(({ title, done }) => ({ title, done })) },
     already_known: Object.fromEntries(['dimension_id', 'consequence', 'estimate_minutes', 'lead_days', 'opportunity_ends_on'].filter(key => plan[key] !== null && plan[key] !== undefined).map(key => [key, plan[key]])),
     conversation: activity.filter(item => ['question', 'answer'].includes(item.kind)).map(({ author, content }) => ({ author, content })) }
   // Only what the user wrote: numbers in today's date must not vouch for an invented price.
-  const source = JSON.stringify([input.todo, input.conversation])
+  const written = JSON.stringify([input.todo, input.conversation])
 
   const { trivial, reason, discipline, shopping: phrase, ...triage } = await ask(TRIAGE, { ...input, known_disciplines: playbooks.all.map(item => item.discipline) }, validTriage)
   if (trivial) return { proposal: triage, report: `This needs no plan. ${reason}` }
+
+  const user = await about(plan.dimension_id ?? triage.dimension_id)
+  const source = user ? written + JSON.stringify([user.situation, user.better_means, user.goal]) : written
+  const personal = user ? tellsAbout(user, [written, discipline, research?.region ?? ''].join('\n')) : () => false
+  const shared = items => items.filter(item => !personal(item))
+  if (user) input.about_user = user
 
   let brief, facts
   if (useBrief) {
     await onProgress('Working out what matters for this todo.')
     const known = playbooks.all.find(item => item.discipline === discipline)
     const { questions, ...rest } = await ask(BRIEF, { ...input, can_search: !!research, region: research?.region ?? '', ...(known && { playbook: { expert_checks: known.expert_checks, look_up: known.look_up, source_standard: known.source_standard } }) }, validBrief(source))
-    brief = rest
-    await playbooks.save({ discipline, expert_checks: brief.expert_checks, look_up: brief.look_up, source_standard: brief.source_standard })
+    brief = { ...rest, searches: shared(rest.searches) }
+    if (!personal(brief.source_standard)) await playbooks.save({ discipline, expert_checks: shared(brief.expert_checks), look_up: shared(brief.look_up), source_standard: brief.source_standard })
     // One round of questions per todo: after that, the plan works with what is known.
     if (questions.length && mayAsk && !activity.some(item => item.kind === 'question')) throw new QuestionError(joined(questions, 'question'), joined(questions, 'suggested'))
   }

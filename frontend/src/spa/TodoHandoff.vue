@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { Task } from './todo-model'
 import { featureOn, loadAi } from './workspace-ai'
+import { requestAbout } from './about-you'
 import { announceHandoffs, changeHandoff, HANDOFFS_CHANGED, loadHandoff, type Activity, type HandoffDetail, type Purpose } from './handoffs'
 
 const props = defineProps<{
@@ -62,6 +63,20 @@ async function change(action:Parameters<typeof changeHandoff>[1]):Promise<boolea
 const give = (purpose:Purpose) => change({action:'give',purpose})
 const takeBack = () => change({action:'take_back'})
 async function reply(text:string) { if (text.trim() && await change({action:'answer',answer:text.trim()})) answer.value = '' }
+
+/** What the user answered to the planner, to offer it for later plans. */
+const learned = computed(()=>{
+  const at = activity.value.map(item=>item.kind).lastIndexOf('question'), next = activity.value[at+1]
+  return planning.value && at>=0 && next?.kind==='answer' ? `${activity.value[at].content} ${next.content}` : ''
+})
+const remembered = ref(false)
+async function remember() {
+  if (busy.value) return
+  busy.value = true; failed.value = false
+  try { await requestAbout({action:'remember',todo_id:props.task.id,text:learned.value}); remembered.value = true }
+  catch { failed.value = true }
+  finally { busy.value = false; await keepFocus() }
+}
 
 /** Everything an assistant without a connection needs, as text to paste. */
 function brief() {
@@ -129,6 +144,7 @@ onBeforeUnmount(()=>{ window.removeEventListener('focus',refresh); window.remove
       <div v-else-if="state==='done'" class="plan-next finished">
         <span class="plan-label">{{t(planning ? '{agent} finished planning' : '{agent} says it is finished',{agent})}}</span>
         <p v-if="report" class="handoff-report" dir="auto" data-i18n-skip>{{report}}</p>
+        <p v-if="learned" class="plan-note learned" role="status"><template v-if="remembered">{{t('Saved under About you.')}}</template><button v-else type="button" class="ghost-btn" :disabled="busy" @click="remember">{{t('Remember my answer for other plans')}}</button></p>
         <form v-if="sendingBack" class="handoff-reply" @submit.prevent="reply(answer)">
           <label class="sr-only" for="handoffAnswer">{{t('What should change?')}}</label>
           <input id="handoffAnswer" v-model="answer" type="text" maxlength="2000" dir="auto" autocomplete="off" :placeholder="t('What should change?')">

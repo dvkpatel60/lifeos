@@ -22,6 +22,7 @@ const server = vi.fn(async (url:string, options:RequestInit={}) => {
     if (fail) return {ok:false,json:async()=>({})}
     if (url.startsWith('/agent-tokens.php')) return ok(method==='DELETE' ? {...agents.find(agent=>agent.id===id),revoked_at:2} : {id:'new',name:body.name,scopes:body.scopes,created_at:1,expires_at:Date.now()+1e9,last_used_at:null,revoked_at:null,token:'lifeos_agent_secret'})
     if (url.startsWith('/todo-plans.php')) return ok({...plan,...body})
+    if (url.startsWith('/about-you.php')) return ok({health:{better:'',lines:[]}})
     if (body.action==='take_back') { handoff = null; waiting = waiting.filter(item=>item.todo_id!==id); return ok(null) }
     handoff = row({state:'ready',purpose:body.purpose ?? 'work'})
     return ok({handoff,activity})

@@ -6,7 +6,8 @@ import { featureAi, featureOn } from './workspace-ai'
 import { defineAsyncComponent, ref } from 'vue'
 import { useSettings } from './useSettings'
 
-// Brings the Growth module along, which no other section needs.
+// These bring the Growth module along, which no other section needs.
+const AboutYou = defineAsyncComponent(()=>import('./AboutYou.vue'))
 const DimensionOrder = defineAsyncComponent(()=>import('./DimensionOrder.vue'))
 
 const props = defineProps<{ active: boolean; params: Record<string, string> }>()
@@ -32,6 +33,7 @@ const { hasDraft, t, number, view, sections, travel, theme, preferences, waiting
       </section>
       <AiSettings v-if="active" v-show="view==='workspace-ai'" :t="t" :number="number" />
       <DimensionOrder v-if="active&&view==='priorities'" :t="t" :number="number" />
+      <AboutYou v-if="active&&view==='priorities'" :t="t" :number="number" />
       <AiFeatures v-if="active" v-show="view==='workspace-ai'" :t="t" :number="number" />
       <AgentSettings v-if="active" v-show="view==='agents'" :t="t" :number="number" />
       <section v-show="view==='email'" class="settings-card" id="email" aria-labelledby="emailTitle"><header class="section-heading"><div><h2 id="emailTitle">Email</h2></div></header>

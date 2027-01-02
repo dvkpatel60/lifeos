@@ -35,10 +35,11 @@ function provider(...script) {
   } }
 }
 /** LifeOS with one todo. */
-function lifeos({ todos = [{ id: 'a/b', handoff: { state: 'ready', purpose: 'plan' } }], fail = {}, playbooks = [], activity = [], planner = {} } = {}) {
+function lifeos({ todos = [{ id: 'a/b', handoff: { state: 'ready', purpose: 'plan' } }], fail = {}, playbooks = [], activity = [], planner = {}, about = { situation: [], better_means: '', goal: null } } = {}) {
   const calls = []
   return { calls, async request(method, path, { body } = {}) {
     if (path === '/todo-agent/planner') return { state: 'ready', research: false, region: 'Testland', spent: 0, limit: 5, ...planner }
+    if (path === '/todo-agent/planner/context') { this.asked = body; return about }
     if (path.startsWith('/todo-agent/planner/')) return this.model.reply(path, body)
     const action = path === '/todo-agent' ? 'list' : path.split('/').at(-1)
     calls.push([action, body, path])
@@ -210,4 +211,19 @@ test('reuses and improves the playbook of a discipline', async () => {
   assert.deepEqual(JSON.parse(model.sent[0].prompt).known_disciplines, ['tax'])
   assert.deepEqual(JSON.parse(model.sent[1].prompt).playbook.expert_checks, ['Old check'])
   assert.deepEqual(called(client, 'playbooks'), { discipline: 'tax', expert_checks: ['Unclaimed credits'], look_up: ['The filing deadline'], source_standard: 'The tax office' })
+})
+
+test('a plan knows the situation of the user, and no search or playbook tells it', async () => {
+  const about = { situation: ['No accountant yet', 'Moved here in 2019'], better_means: 'Lowest total cost', goal: null }
+  const client = lifeos({ planner: { research: true }, about })
+  const brief = { ...answers.brief, expert_checks: ['Unclaimed credits', 'Someone without an accountant files alone'], searches: ['tax filing deadline Testland', 'tax return without accountant', 'credits for people who moved 2019'] }
+  const model = provider(answers.triage, brief, [], answers.plan, answers.plan)
+  assert.equal(await run(client, model), 'planned')
+  assert.deepEqual(client.asked, { todo_id: 'a/b', dimension_id: 'finance' })
+  const prompts = model.sent.filter(({ prompt }) => prompt)
+  assert.ok(!prompts[0].prompt.includes('accountant'), 'the first look at a todo does not need it')
+  assert.ok(prompts.slice(1).every(({ prompt }) => prompt.includes('No accountant yet')))
+  assert.deepEqual(model.sent.filter(({ phrase }) => phrase).map(({ phrase }) => phrase), ['tax filing deadline Testland'])
+  const saved = client.calls.find(([action, body]) => action === 'playbooks' && body)[1]
+  assert.deepEqual(saved.expert_checks, ['Unclaimed credits'])
 })

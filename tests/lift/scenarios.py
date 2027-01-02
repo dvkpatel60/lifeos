@@ -379,6 +379,27 @@ def priorities(app):
     return [cost("actions to put one part of life first", chosen.actions), counted("todos to move by hand", 2, 0)]
 
 
+def about_you(app):
+    """Write something about yourself once, and have every later plan for that part of life start from it."""
+    def write():
+        app.fresh("settings")
+        app.click(".settings-nav a", "Priorities")
+        app.click("[data-about=finance] summary")
+        app.find("#aboutLine-finance").send_keys("No accountant yet")
+        app.click("[data-about=finance] form button", "Add")
+        app.find("[data-about=finance] li", "No accountant yet")
+
+    once = app.measure(write)
+    app.find("#aboutLine-finance").send_keys("Owes money to a friend")
+    app.click("[data-about=finance] form button", "Add")
+    app.find("[data-about=finance] li", "Owes money")
+    app.all("[data-about=finance] li input")[1].click()
+    saved = lambda: app.call("/about-you.php")["data"]["finance"]["lines"]
+    app.until(lambda: [line["private"] for line in saved()] == [False, True], "the private mark to be saved")
+    app.shot("about-you")
+    return [cost("actions to say it once", once.actions), counted("plans that have to ask again", 1, 0)]
+
+
 def revisions(app):
     return {"edi_obligations_v1": None, **app.call("/state.php")["revisions"]}
 
@@ -640,7 +661,7 @@ def undo(app):
 
 
 SCENARIOS = {
-    "Do next": now_view, "Priorities": priorities, "Plan": plan_panel, "Agents": hand_off, "Chat": chat, "Planner": planner, "AI features": ai_controls, "Alerts": alerts, "Calendar": calendar, "Overview": overview,
+    "Do next": now_view, "Priorities": priorities, "About you": about_you, "Plan": plan_panel, "Agents": hand_off, "Chat": chat, "Planner": planner, "AI features": ai_controls, "Alerts": alerts, "Calendar": calendar, "Overview": overview,
     "Finance": finance, "Goals and habits": goals_and_habits, "Kanban": kanban, "Notepad": notepad, "Growth review": growth,
     "Time log": time_log, "Undo": undo,
 }
