@@ -8,7 +8,9 @@ export type AiFeature = 'chat'|'mail'|'finance'|'planner'
 export type AiFeatureChoice = AiChoice & {connection:number|null;custom:boolean;enabled:boolean;limit:number|null;spent:number;limited:boolean
   price:{input:number;output:number}|null;state:'off'|'no_provider'|'needs_price'|'no_price'|'limit'|'ready'}
 /** The provider in use, every connected one, and what each feature uses. */
-export type AiConfig = AiChoice & {csrf:string;providers:{id:string;name:string}[];connections?:AiConnection[];features?:Record<AiFeature,AiFeatureChoice>;planner?:{research:boolean;region:string}}
+export type AiConfig = AiChoice & {csrf:string;providers:{id:string;name:string}[];connections?:AiConnection[];features?:Record<AiFeature,AiFeatureChoice>;planner?:{research:boolean;region:string;stores?:string[]}
+  /** Whether the planner that comes with LifeOS is at work. manual: this installation has none. */
+  plannerPresence?:'manual'|'off'|'starting'|'running'|'stopped'}
 export const aiConfig = shallowRef<AiConfig>()
 export const OPENROUTER = 'https://openrouter.ai/api/v1'
 /** What a feature uses: its own choice, or the provider in use. */

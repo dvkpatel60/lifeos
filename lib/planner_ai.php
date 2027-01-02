@@ -4,10 +4,14 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/agent_tokens.php';
 require_once __DIR__ . '/ai_settings.php';
+require_once __DIR__ . '/finance.php';
 
 /** Lets the planner use an AI provider saved in LifeOS. The key never leaves the server; ai_usage.php keeps the limits. */
 const PLANNER_KEY = 'planner_settings';
-const PLANNER_DEFAULTS = ['research' => true, 'region' => ''];
+const PLANNER_DEFAULTS = ['research' => true, 'region' => '', 'stores' => []];
+/** With the brands' own stores, a search stays below its 20 domains. */
+const PLANNER_STORES = 12;
+const PLANNER_DOMAIN = '~^[a-z0-9-]+(\.[a-z0-9-]+)+(/[a-z0-9_-]+)*$~D';
 const PLANNER_MAX_TOKENS = 4000;
 /** OpenRouter: 0.007 USD per Exa search with up to 10 results, and excerpts of about 4,000 characters per result. */
 const PLANNER_SEARCH_RESULTS = 8;
@@ -28,7 +32,14 @@ function planner_can_search(PDO $db, array $settings): bool
 function planner_save(PDO $db, array $body): void
 {
     if (!is_bool($body['research'] ?? null)) throw new ApiException(422, 'validation_error', 'research must be true or false.');
-    ai_document_save($db, PLANNER_KEY, ['research' => $body['research'], 'region' => api_text($body['region'] ?? '', 'region', 80)]);
+    $stores = [];
+    foreach (api_list($body['stores'] ?? [], 'stores', PLANNER_STORES) as $store) {
+        // People paste addresses, so only the store itself is kept.
+        $domain = preg_replace('~^(https?://)?(www\.)?|/+$~', '', strtolower(api_text($store, 'stores', 200, true)));
+        if (!preg_match(PLANNER_DOMAIN, $domain)) throw new ApiException(422, 'validation_error', 'Write each store as an address, such as sportchek.ca.');
+        $stores[] = $domain;
+    }
+    ai_document_save($db, PLANNER_KEY, ['research' => $body['research'], 'region' => api_text($body['region'] ?? '', 'region', 80), 'stores' => array_values(array_unique($stores))]);
 }
 
 function planner_api(PDO $db, string $method, string $action, array $body, ?array $agent, ?callable $http = null): array
@@ -39,7 +50,16 @@ function planner_api(PDO $db, string $method, string $action, array $body, ?arra
     if ($action === '') {
         api_method(['GET'], $method);
         return ['state' => ai_feature_state($db, 'planner'), 'research' => planner_can_search($db, $settings), 'region' => $settings['region'],
+            'shopping' => ['region' => $settings['region'], 'currency' => (new StateStore($db))->raw('edi_currency_v1') ?: LIFE_OS_CURRENCY, 'stores' => array_map(static fn ($domain) => ['name' => $domain, 'domain' => $domain], $settings['stores'])],
             'spent' => ai_spent($db, 'feature:planner') / 1e6, 'limit' => ai_controls($db)['features']['planner']['limit']];
+    }
+    if ($action === 'context') {
+        require_once __DIR__ . '/about_you.php';
+        api_method(['POST'], $method);
+        api_fields($body, ['todo_id', 'dimension_id']);
+        // What the user wrote only leaves while planning may run.
+        if (ai_feature_state($db, 'planner') !== 'ready') throw new ApiException(409, 'planner_unavailable', 'The planner is not ready.');
+        return about_context($db, new StateStore($db), api_text($body['todo_id'] ?? null, 'todo_id', 128, true), $body['dimension_id'] ?? null);
     }
     if (!in_array($action, ['ask', 'search'], true)) throw new ApiException(404, 'not_found', 'API route not found.');
     api_method(['POST'], $method);
@@ -64,7 +84,7 @@ function planner_search(PDO $db, array $settings, array $config, array $body): a
     api_fields($body, ['phrase', 'domains']);
     if (!planner_can_search($db, $settings)) throw new ApiException(409, 'research_off', 'Looking things up is switched off.');
     $domains = api_list($body['domains'] ?? [], 'domains', 20);
-    foreach ($domains as $domain) if (!is_string($domain) || !preg_match('~^[a-z0-9-]+(\.[a-z0-9-]+)+(/[a-z0-9_-]+)*$~D', $domain)) throw new ApiException(422, 'validation_error', 'domains must be a list of domains.');
+    foreach ($domains as $domain) if (!is_string($domain) || !preg_match(PLANNER_DOMAIN, $domain)) throw new ApiException(422, 'validation_error', 'domains must be a list of domains.');
     $request = ['model' => $config['model'], 'messages' => [['role' => 'user', 'content' => api_text($body['phrase'] ?? null, 'phrase', 200, true)]],
         'plugins' => [['id' => 'web', 'engine' => 'exa', 'max_results' => PLANNER_SEARCH_RESULTS] + ($domains ? ['include_domains' => $domains] : [])]];
     $send = static fn (string $method, string $url, array $headers, ?string $json): array => $config['send']($method, $url, $headers, $json, PLANNER_SEARCH_MICROS, PLANNER_SEARCH_BYTES);

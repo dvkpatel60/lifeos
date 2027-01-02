@@ -76,7 +76,7 @@ check(str_contains($raw, '"properties":{}'), 'Tools reach the provider unchanged
 // Who may plan.
 $feature('planner', ['enabled' => true, 'limit' => 1]);
 ai_prices_refresh($db, $catalog);
-check($call('', []) == ['state' => 'ready', 'research' => true, 'region' => '', 'spent' => 0.0, 'limit' => 1.0], 'Planning can start');
+check(array_diff_key($call('', []), ['shopping' => 1]) == ['state' => 'ready', 'research' => true, 'region' => '', 'spent' => 0.0, 'limit' => 1.0], 'Planning can start');
 check(!str_contains(json_encode(ai_settings_view($db)) . json_encode($call('', [])), 'sk-router'), 'The key is never shown');
 foreach ([null, ['name' => 'Codex', 'scopes' => AGENT_SCOPES]] as $other) {
     foreach (['', 'ask', 'search'] as $action) fails(fn () => planner_api($db, $action === '' ? 'GET' : 'POST', $action, $ask, $other, $http([])), 403, 'scope_required', 'Only a token made for it may use the AI');
@@ -109,6 +109,9 @@ check(!isset($sent[1]['body']['plugins'][0]['include_domains']) && $spent() === 
 foreach ([['phrase' => ''], ['phrase' => 'x', 'domains' => ['https://x']], ['phrase' => 'x', 'domains' => 'a.example']] as $body) fails(fn () => $call('search', $body, $http([])), 422, 'validation_error', 'Refuses ' . json_encode($body));
 planner_save($db, ['research' => false, 'region' => 'Testland']);
 check($call('', [])['research'] === false && $call('', [])['region'] === 'Testland', 'Research can be switched off');
+planner_save($db, ['research' => false, 'stores' => ['https://www.Alpha.example/ca/', 'alpha.example/ca', 'beta.example']]);
+check($call('', [])['shopping'] === ['region' => '', 'currency' => LIFE_OS_CURRENCY, 'stores' => [['name' => 'alpha.example/ca', 'domain' => 'alpha.example/ca'], ['name' => 'beta.example', 'domain' => 'beta.example']]], 'The planner gets the stores and the currency');
+foreach ([['stores' => 'x'], ['stores' => ['nonsense']], ['stores' => array_fill(0, 13, 'a.example')]] as $body) fails(fn () => planner_save($db, ['research' => true] + $body), 422, 'validation_error', 'Refuses ' . json_encode($body));
 fails(fn () => $call('search', ['phrase' => 'desk'], $http([])), 409, 'research_off', 'No search while research is off');
 planner_save($db, ['research' => true]);
 

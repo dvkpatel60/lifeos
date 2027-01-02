@@ -29,7 +29,8 @@ export async function runOnce({ client, ask, state, config, isStopped, plan = pl
   const held = { claim_id: claim.claim_id }
   try {
     const playbooks = { all: await client.request('GET', '/todo-agent/playbooks'), save: body => client.request('POST', '/todo-agent/playbooks', { body }).catch(ignoreFull) }
-    const { proposal, report } = await plan({ ask, playbooks, detail: claim, today, shopping: config.shopping, research: planner.research ? { region: planner.region } : null,
+    const { proposal, report } = await plan({ ask, playbooks, detail: claim, today, shopping: config.shopping ?? planner.shopping ?? null, research: planner.research ? { region: planner.region } : null,
+      about: dimension => client.request('POST', '/todo-agent/planner/context', { body: { todo_id: next.id, dimension_id: dimension } }),
       onProgress: note => write('progress', { ...held, note, lease_minutes: LEASE_MINUTES }) })
     await write('propose', { ...held, plan: proposal })
     await write('finish', { ...held, report })

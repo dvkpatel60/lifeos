@@ -29,6 +29,19 @@ test('the judge does not know which plan had the brief, and the scores find thei
   }
 })
 
+test('only one of two plans knows the made-up situation', async () => {
+  const about = { situation: ['No car'], better_means: '', goal: null }
+  const ask = async (system, input, validate) => {
+    if (system.startsWith('Compare')) { assert.deepEqual(input.about_user, about); return validate({ a: scores(4), b: scores(3), reason: 'r' }) }
+    if ('known_disciplines' in input) return validate({ trivial: false, discipline: 'x', reason: 'r', ...inputs })
+    if (system.startsWith('Prepare')) return validate({ disciplines: [], expert_checks: [], only_user_knows: [], look_up: [], source_standard: 's', stakes: 's' })
+    return validate({ summary: input.about_user ? 'Knows' : 'Plain', ...inputs, steps: [step, step, step] })
+  }
+  const result = await compare({ ask, task: { title: 't', notes: '', dimension: 'rest' }, today: '2027-01-01', briefFirst: true, about })
+  assert.deepEqual([result.with.report, result.without.report, result.with.scores.honest], ['Knows', 'Plain', 4])
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(new URL('../eval/about.json', import.meta.url), 'utf8'))).sort(), [...DIMENSIONS].sort())
+})
+
 test('there are about 50 test todos across all dimensions', () => {
   const tasks = JSON.parse(readFileSync(new URL('../eval/tasks.json', import.meta.url), 'utf8'))
   assert.equal(tasks.length, 50)

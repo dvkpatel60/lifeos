@@ -46,7 +46,7 @@ async function login(session, username, password, redirect = '/') {
     return (await request('/state.php', { session })).data;
 }
 
-for (const path of ['state.php','users.php','credentials.php','habittify/api.php','kanban.php','finance-obligations.php','notepad-history.php','notepad-shares.php','mail.php','weather.php','attachments.php','time-logs.php','todo-plans.php','todo-handoffs.php','agent-tokens.php']) {
+for (const path of ['state.php','users.php','credentials.php','habittify/api.php','kanban.php','finance-obligations.php','notepad-history.php','notepad-shares.php','mail.php','weather.php','attachments.php','time-logs.php','todo-plans.php','dimension-order.php','about-you.php','todo-handoffs.php','agent-tokens.php']) {
     await request('/' + path, { want: 401 });
 }
 await request('/api/v1/health', { want: 401 });
@@ -142,6 +142,23 @@ await request('/todo-plans.php', {session:'owner', method:'PATCH', want:403, bod
 await request('/todo-plans.php', {...auth, method:'PATCH', want:422, body:{dimension_id:'wealth', weekly_minimum:3}});
 assert.deepEqual((await request('/todo-plans.php', {...auth, method:'PATCH', body:{dimension_id:'health', weekly_minimum:3}})).data.data.minimums, {health:{minimum:3, done:0}});
 await request('/todo-plans.php', {...auth, method:'PATCH', body:{dimension_id:'health', weekly_minimum:null}});
+const aboutCall = (body, want=200) => request('/about-you.php', {...auth, method:'POST', body, want}).then(({data}) => data.data);
+await request('/about-you.php', {session:'owner', method:'POST', want:403, body:{action:'save', dimension_id:'health', better:'', lines:[]}});
+await aboutCall({action:'save', dimension_id:'wealth', better:'', lines:[]}, 422);
+await aboutCall({action:'remember', todo_id:'missing', text:'x'}, 404);
+assert.deepEqual((await aboutCall({action:'save', dimension_id:'health', better:'', lines:[{text:'No family doctor yet', private:true}]})).health.lines, [{text:'No family doctor yet', private:true}]);
+assert.deepEqual((await request('/about-you.php', auth)).data.data.rest, {better:'', lines:[]});
+assert(!Object.hasOwn((await request('/state.php', auth)).data.data, 'about_you'));
+await aboutCall({action:'save', dimension_id:'health', better:'', lines:[]});
+const lifeOrder = ['health','relationships','finance','self-growth','rest','spirituality'];
+const orderCall = (body, want=200) => request('/dimension-order.php', {...auth, method:'POST', body, want}).then(({data}) => data.data);
+await request('/dimension-order.php', {session:'owner', method:'POST', want:403, body:{action:'save', order:lifeOrder}});
+await orderCall({action:'save', order:['health']}, 422);
+await orderCall({action:'forget'}, 422);
+assert.deepEqual(Object.keys(await orderCall({action:'preview', order:lifeOrder})), ['before','after']);
+assert.deepEqual((await orderCall({action:'save', order:lifeOrder})).order, lifeOrder);
+assert(!Object.hasOwn((await request('/state.php', auth)).data.data, 'dimension_order'));
+assert.deepEqual((await orderCall({action:'save', order:null})).order, []);
 await request('/todo-plans.php?id=missing', {...auth, want:404});
 await request('/todo-plans.php?id=missing', {session:'owner', method:'PATCH', want:403, body:{estimate_minutes:5}});
 await request('/todo-plans.php?id=missing', {...auth, method:'PATCH', want:404, body:{estimate_minutes:5}});
@@ -231,7 +248,10 @@ await request('/finance-analysis.php', {session:'owner', method:'POST', want:403
 assert.deepEqual(Object.entries((await ai({action:'feature', feature:'finance', enabled:false})).features).map(([name, {enabled}]) => [name, enabled]), [['chat',true],['mail',true],['finance',false],['planner',false]]);
 await ai({action:'feature', feature:'planner', limit:null}, 422);
 await ai({action:'provider_limit', id:999999, limit:1}, 404);
-assert.deepEqual((await ai({action:'planner', research:false, region:'Testland'})).planner, {research:false, region:'Testland'});
+assert.deepEqual((await ai({action:'planner', research:false, region:'Testland', stores:['https://www.SportChek.ca/']})).planner, {research:false, region:'Testland', stores:['sportchek.ca']});
+await ai({action:'planner', research:false, stores:['not a store']}, 422);
+assert.equal((await ai({action:'feature', feature:'planner', enabled:true})).plannerPresence, 'manual');
+await ai({action:'feature', feature:'planner', enabled:false});
 assert.equal((await ai({action:'feature', feature:'chat', enabled:false})).features.chat.state, 'off');
 assert.match((await request('/assistant-chat.php/message', {...auth, method:'POST', want:409, body:{message:'hi'}})).data.error, /switched off/);
 await ai({action:'feature', feature:'chat', enabled:true});
@@ -341,7 +361,7 @@ assert.match(looked.reply,/^Seen: \{"today"/);
 assert.match(looked.reply,/"looking_at":\{"page":"todo"\}/);
 assert.equal(looked.partial,false);
 await chat('message',{message:'Tools: rank',view:{page:'nowhere'}},{want:422});
-assert.deepEqual(Object.keys(savedAi).sort(),['baseUrl','connections','csrf','features','hasKey','model','planner','provider','providers']);
+assert.deepEqual(Object.keys(savedAi).sort(),['baseUrl','connections','csrf','features','hasKey','model','planner','plannerPresence','provider','providers']);
 accounts.returning = new Map();
 const visit = await login('returning', owner, secret);
 assert.equal((await aiSettings('returning')).model,'test/chat');

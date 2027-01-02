@@ -7,9 +7,12 @@ by-hand side follows from where the app keeps things, so read it as an estimate.
 import time
 from datetime import date, timedelta
 
-from harness import Agent, run_planner
+from harness import Agent
 
 TODOS, BOARDS, GOALS, NOTES = "edi_todos_v1", "kanban_boards_v1", "edi_goals_v1", "edi_notepad_v1"
+
+# The planner looks for work every ten seconds.
+PLANNER_SECONDS = 40
 
 
 def measured(what, hand, helped):
@@ -293,15 +296,8 @@ def planner(app):
     app.call("/finance-analysis.php", "POST", {"action": "save", "provider": "openai_compatible", "key": "", "model": "played", "baseUrl": "http://localhost:11434/v1"})
     seed_todos(app, [task("tax", "File the tax return", day(app, 2))])
 
-    token = []
-
     def connect():
         app.fresh("settings")
-        app.click(".settings-nav a", "Agents")
-        app.type("#agentName", "Planner")
-        app.choose("#agentAccess", "Plan with your AI (for the planner)")
-        app.click("#agents form button[type=submit]")
-        token.append(app.find("#agentToken").get_attribute("value"))
         app.click(".settings-nav a", "AI")
         app.click("[data-feature=planner] .switch")
         set_amount(app, "#aiLimit-planner", "2")
@@ -311,35 +307,97 @@ def planner(app):
     def ask_for_plan():
         app.fresh("todo")
         app.click(".task", "File the tax return")
-        app.click(".handoff summary", "Get help with this")
-        app.click(".handoff button", "Ask for a plan")
+        app.click(".handoff button", "Plan it")
         app.find(".handoff-status")
 
+    settings = lambda: app.call("/finance-analysis.php")
+    planners = lambda: [agent["revoked_at"] is None for agent in app.call("/agent-tokens.php")["data"] if agent["name"] == "LifeOS planner"]
     setup = app.measure(connect)
-    token = token[0]
+    app.until(lambda: settings()["plannerPresence"] == "running", "LifeOS to start its planner", PLANNER_SECONDS)
+    app.until(lambda: "is running" in app.find("#plannerPresence").text, "Settings to say so", PLANNER_SECONDS)
     app.shot("planner-settings")
-    holds("idle" in run_planner(app, token), "The planner should have nothing to do yet")
     helped = app.measure(ask_for_plan)
-    log = run_planner(app, token)
-    holds("planned" in log, "The planner said: " + log[-300:])
-    app.fresh("todo")
-    app.click(".task", "File the tax return")
+    app.until(lambda: any("Accept plan" in button.text for button in app.all(".plan button")), "the plan, without a reload", PLANNER_SECONDS)
+    app.shot("planner-plan")
     app.click(".plan button", "Accept plan")
     app.until(lambda: len(todo(app, "File the tax return")["subtasks"]) == 3, "the steps to be saved")
-    app.shot("planner-plan")
 
     # Four answers of 1,000 and 500 tokens, at 1 and 4 dollars per million.
-    use = app.call("/finance-analysis.php")["features"]["planner"]
+    use = settings()["features"]["planner"]
     expect([use["state"], round(use["spent"], 6)], ["ready", 0.012], "what the plan cost")
     app.call("/finance-analysis.php", "POST", {"action": "feature", "feature": "planner", "limit": 0.01})
-    holds("limit" in run_planner(app, token), "The monthly limit did not stop the planner")
+    expect(planners(), [True], "working planners after a new limit")
     app.fresh("settings")
     app.click(".settings-nav a", "AI")
     app.find("[data-feature=planner] .paused", "too little is left")
     app.click("[data-feature=planner] .switch")
     app.gone("[data-feature=planner] .feature-body")
-    holds("Planning is off" in run_planner(app, token), "Turning planning off did not stop the planner")
+    expect([settings()["plannerPresence"], planners()], ["off", [False]], "the access of a planner that is switched off")
     return [cost("actions to set up once", setup.actions), cost("actions to ask for a plan", helped.actions)]
+
+
+def priorities(app):
+    """Say once what matters most, see what that changes before saving, and let the app check itself against your own choices."""
+    parts = {"Pay the hydro bill": "finance", "Compare savings accounts": "finance", "Review the budget": "finance", "Go for a run": "health",
+             "Book a check-up": "health", "Call Mum": "relationships", "Plan a dinner with friends": "relationships"}
+    seed_todos(app, [task(f"p{index}", title, day(app, 1) if "hydro" in title else "") for index, title in enumerate(parts)])
+    for index, dimension in enumerate(parts.values()):
+        plan(app, f"p{index}", dimension_id=dimension)
+
+    def put_health_first():
+        app.fresh("settings")
+        app.click(".settings-nav a", "Priorities")
+        # Health starts second, after Religion & Spirituality.
+        app.click("#priorities [aria-label='Move Health up']")
+        app.find("#orderPreview .moved", "Go for a run")
+        app.shot("priorities-preview")
+        app.click("#saveOrder")
+        app.find("#priorities .status", "Saved")
+
+    chosen = app.measure(put_health_first)
+    app.fresh("todo")
+    first = app.until(lambda: len(app.all("#nowList .task")) >= 3 and [item.text for item in app.all("#nowList .task")][:3], "Do next")
+    holds("hydro" in first[0], "The bill due tomorrow lost its place to the order")
+    holds("run" in first[1] and "check-up" in first[2], "Do next does not follow the order: " + " / ".join(first))
+
+    # Someone who would rather see people than exercise.
+    wants = ["hydro", "Mum", "friends"]
+    app.fresh("settings")
+    app.click(".settings-nav a", "Priorities")
+    app.click("#checkOrder")
+    while app.all("#orderQuestion"):
+        options = app.all("#orderQuestion .choice")
+        asked = [option.text for option in options]
+        pick = next((index for want in wants for index, text in enumerate(asked) if want in text), 0)
+        options[pick].click()
+        app.until(lambda: app.all("#orderResult") or [item.text for item in app.all("#orderQuestion .choice")] not in ([], asked), "the next question")
+    app.find("#orderResult", "agreed with you")
+    app.shot("priorities-check")
+    saved = app.call("/dimension-order.php")["data"]["order"]
+    expect(saved[0], "health", "the order after a check, which never changes it")
+    app.call("/dimension-order.php", "POST", {"action": "save", "order": None})
+    return [cost("actions to put one part of life first", chosen.actions), counted("todos to move by hand", 2, 0)]
+
+
+def about_you(app):
+    """Write something about yourself once, and have every later plan for that part of life start from it."""
+    def write():
+        app.fresh("settings")
+        app.click(".settings-nav a", "Priorities")
+        app.click("[data-about=finance] summary")
+        app.find("#aboutLine-finance").send_keys("No accountant yet")
+        app.click("[data-about=finance] form button", "Add")
+        app.find("[data-about=finance] li", "No accountant yet")
+
+    once = app.measure(write)
+    app.find("#aboutLine-finance").send_keys("Owes money to a friend")
+    app.click("[data-about=finance] form button", "Add")
+    app.find("[data-about=finance] li", "Owes money")
+    app.all("[data-about=finance] li input")[1].click()
+    saved = lambda: app.call("/about-you.php")["data"]["finance"]["lines"]
+    app.until(lambda: [line["private"] for line in saved()] == [False, True], "the private mark to be saved")
+    app.shot("about-you")
+    return [cost("actions to say it once", once.actions), counted("plans that have to ask again", 1, 0)]
 
 
 def revisions(app):
@@ -603,7 +661,7 @@ def undo(app):
 
 
 SCENARIOS = {
-    "Do next": now_view, "Plan": plan_panel, "Agents": hand_off, "Chat": chat, "Planner": planner, "AI features": ai_controls, "Alerts": alerts, "Calendar": calendar, "Overview": overview,
+    "Do next": now_view, "Priorities": priorities, "About you": about_you, "Plan": plan_panel, "Agents": hand_off, "Chat": chat, "Planner": planner, "AI features": ai_controls, "Alerts": alerts, "Calendar": calendar, "Overview": overview,
     "Finance": finance, "Goals and habits": goals_and_habits, "Kanban": kanban, "Notepad": notepad, "Growth review": growth,
     "Time log": time_log, "Undo": undo,
 }

@@ -1,4 +1,5 @@
 // Measures whether the brief makes plans better, with made-up todos. Your own todos are not read.
+// With --about, it measures whether knowing the user's situation does, with the made-up people in about.json.
 // It uses the AI provider and the monthly limit in LifeOS, Settings, AI features. Start small: npm run eval -- --limit 5
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -11,6 +12,7 @@ import { compare, CRITERIA, summarize } from './evaluate.js'
 const PARALLEL = 4
 const option = name => { const at = process.argv.indexOf(name); return at < 0 ? undefined : process.argv[at + 1] }
 const config = readConfig()
+const people = process.argv.includes('--about') ? JSON.parse(readFileSync(new URL('about.json', import.meta.url), 'utf8')) : null
 const tasks = JSON.parse(readFileSync(new URL('tasks.json', import.meta.url), 'utf8'))
 const state = openState({ dir: config.stateDir })
 const stop = new AbortController()
@@ -20,7 +22,7 @@ try {
   const planner = () => client.request('GET', '/todo-agent/planner')
   const { state: ready, spent: before } = await planner()
   if (ready !== 'ready') throw new Error(`The planner is not ready (${ready}). See LifeOS, Settings, AI features.`)
-  const file = join(config.stateDir, 'eval.jsonl')
+  const file = join(config.stateDir, people ? 'eval-about.jsonl' : 'eval.jsonl')
   const done = existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)) : []
   const ask = createModel({ client, isStopped: () => stop.signal.aborted || state.stopRequested(), signal: stop.signal })
   // Every dimension gets its turn, also in a short run.
@@ -29,7 +31,7 @@ try {
   const worker = async () => {
     for (let task; (task = queue.shift());) {
       try {
-        const result = await compare({ ask, task, today: new Date().toISOString().slice(0, 10) })
+        const result = await compare({ ask, task, today: new Date().toISOString().slice(0, 10), about: people?.[task.dimension] })
         done.push(result)
         appendFileSync(file, JSON.stringify(result) + '\n', { mode: 0o600 })
         console.log(`${done.length}. ${task.title}`)

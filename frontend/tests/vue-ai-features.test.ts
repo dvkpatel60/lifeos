@@ -20,7 +20,7 @@ beforeEach(()=>{
     posts.push(body)
     if (refusal) return Response.json({error:{code:'x',message:refusal}},{status:422})
     if (body.action==='feature') config = {...config,features:{...config.features,[body.feature]:{...config.features[body.feature],...body,...(body.enabled && {state:'ready'})}}}
-    if (body.action==='planner') config = {...config,planner:{research:body.research,region:body.region}}
+    if (body.action==='planner') config = {...config,planner:{research:body.research,region:body.region,...(body.stores && {stores:body.stores})}}
     return Response.json(config)
   }))
 })
@@ -66,6 +66,24 @@ describe('AI features',()=>{
     expect(posts).toEqual([])
     await wrapper.get('#aiPriceOutput-mail').setValue('2.5'); await flushPromises()
     expect(posts).toEqual([{action:'price',id:2,model:'gem',input:1,output:2.5}])
+  })
+  it('says whether the planner is at work, and explains the setup only where it is needed',async()=>{
+    config.features.planner = use(router,{limit:5,limited:true})
+    for (const [presence,text] of [['running','is running'],['stopped','docker compose up -d']]) {
+      config.plannerPresence = presence; await show()
+      expect(wrapper.get('#plannerPresence').text()).toContain(text)
+      expect(row('planner').text()).not.toContain('Start the planner')
+      wrapper.unmount()
+    }
+    config.plannerPresence = 'manual'; await show()
+    expect(wrapper.find('#plannerPresence').exists()).toBe(false)
+    expect(row('planner').text()).toContain('Start the planner')
+  })
+  it('saves the stores to compare prices at, however they are separated',async()=>{
+    config.features.planner = use(router,{limit:5,limited:true}); await show()
+    await wrapper.get('#plannerStores').setValue('sportchek.ca, costco.ca  ikea.com/ca'); await flushPromises()
+    expect(posts.at(-1)).toMatchObject({action:'planner',research:true,stores:['sportchek.ca','costco.ca','ikea.com/ca']})
+    expect((wrapper.get('#plannerStores').element as HTMLInputElement).value).toBe('sportchek.ca, costco.ca, ikea.com/ca')
   })
   it('offers web research only with OpenRouter',async()=>{
     config.features.planner = use(router,{limit:5,limited:true}); await show()

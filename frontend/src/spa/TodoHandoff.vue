@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { Task } from './todo-model'
+import { featureOn, loadAi } from './workspace-ai'
+import { requestAbout } from './about-you'
 import { announceHandoffs, changeHandoff, HANDOFFS_CHANGED, loadHandoff, type Activity, type HandoffDetail, type Purpose } from './handoffs'
 
 const props = defineProps<{
@@ -9,7 +11,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{complete:[]; copied:[]}>()
 
-const POLL = 20000
+const POLL = 8000
 const LOG:Record<Activity['kind'],string> = {progress:'Progress',question:'Question',answer:'Your answer',report:'Report',released:'Stopped'}
 const detail = shallowRef<HandoffDetail|null>(null)
 const loadFailed = ref(false), failed = ref(false), busy = ref(false), copyFailed = ref(false)
@@ -21,10 +23,12 @@ const handoff = computed(()=>detail.value?.handoff ?? null)
 const state = computed(()=>handoff.value?.state)
 const activity = computed(()=>detail.value?.activity ?? [])
 const report = computed(()=>activity.value.filter(item=>item.kind==='report').at(-1)?.content)
+/** With the planner switched on, a plan is one click away; otherwise it is one of the ways to get help. */
+const canPlan = computed(()=>featureOn('planner'))
 const planning = computed(()=>handoff.value?.purpose==='plan')
 const agent = computed(()=>handoff.value?.agent ?? props.t('An agent'))
 const status = computed(()=>{
-  if (state.value==='ready') return props.t(planning.value ? 'Waiting for an agent to plan it.' : 'Waiting for an agent to start.')
+  if (state.value==='ready') return props.t(planning.value ? canPlan.value ? 'The planner will start on it shortly.' : 'Waiting for an agent to plan it.' : 'Waiting for an agent to start.')
   if (state.value!=='working') return ''
   return props.t(handoff.value?.stalled ? '{agent} went quiet. Another agent can take over.' : '{agent} is working on it.',{agent:agent.value})
 })
@@ -60,6 +64,20 @@ const give = (purpose:Purpose) => change({action:'give',purpose})
 const takeBack = () => change({action:'take_back'})
 async function reply(text:string) { if (text.trim() && await change({action:'answer',answer:text.trim()})) answer.value = '' }
 
+/** What the user answered to the planner, to offer it for later plans. */
+const learned = computed(()=>{
+  const at = activity.value.map(item=>item.kind).lastIndexOf('question'), next = activity.value[at+1]
+  return planning.value && at>=0 && next?.kind==='answer' ? `${activity.value[at].content} ${next.content}` : ''
+})
+const remembered = ref(false)
+async function remember() {
+  if (busy.value) return
+  busy.value = true; failed.value = false
+  try { await requestAbout({action:'remember',todo_id:props.task.id,text:learned.value}); remembered.value = true }
+  catch { failed.value = true }
+  finally { busy.value = false; await keepFocus() }
+}
+
 /** Everything an assistant without a connection needs, as text to paste. */
 function brief() {
   const {title,due,notes,subtasks} = props.task, t = props.t
@@ -83,6 +101,7 @@ defineExpose({planDecided})
 watch(()=>props.stored,stored=>{ if (stored && !detail.value) void load() },{immediate:true})
 const refresh = () => { if (props.stored && !busy.value && !document.hidden) void load() }
 onMounted(()=>{
+  void loadAi()
   window.addEventListener('focus',refresh)
   window.addEventListener(HANDOFFS_CHANGED,refresh)
   timer = setInterval(()=>{ if (state.value==='ready' || state.value==='working') refresh() },POLL)
@@ -101,10 +120,11 @@ onBeforeUnmount(()=>{ window.removeEventListener('focus',refresh); window.remove
     <p v-if="loadFailed" class="plan-note" role="status">{{t('Unable to load the handoff.')}} <button type="button" class="ghost-btn" @click="load">{{t('Retry')}}</button></p>
     <p v-else-if="!detail" class="plan-note" role="status">{{t('Loading…')}}</p>
     <template v-else-if="!task.done">
-      <details v-if="!handoff" class="plan-later"><summary>{{t('Get help with this')}}</summary>
+      <button v-if="!handoff&&canPlan" type="button" class="ghost-btn plan-ask" :disabled="busy" @click="give('plan')">{{t('Plan it')}}</button>
+      <details v-if="!handoff" class="plan-later"><summary>{{t(canPlan ? 'Other help' : 'Get help with this')}}</summary>
         <div class="plan-actions">
           <button type="button" class="ghost-btn" :disabled="busy" @click="give('work')">{{t('Hand off')}}</button>
-          <button type="button" class="ghost-btn" :disabled="busy" @click="give('plan')">{{t('Ask for a plan')}}</button>
+          <button v-if="!canPlan" type="button" class="ghost-btn" :disabled="busy" @click="give('plan')">{{t('Ask for a plan')}}</button>
           <button type="button" class="ghost-btn" @click="copyBrief">{{t('Copy brief')}}</button>
         </div>
         <p class="plan-note">{{t('An agent sees this task, its notes and its plan. Only you can complete it.')}}</p>
@@ -124,6 +144,7 @@ onBeforeUnmount(()=>{ window.removeEventListener('focus',refresh); window.remove
       <div v-else-if="state==='done'" class="plan-next finished">
         <span class="plan-label">{{t(planning ? '{agent} finished planning' : '{agent} says it is finished',{agent})}}</span>
         <p v-if="report" class="handoff-report" dir="auto" data-i18n-skip>{{report}}</p>
+        <p v-if="learned" class="plan-note learned" role="status"><template v-if="remembered">{{t('Saved under About you.')}}</template><button v-else type="button" class="ghost-btn" :disabled="busy" @click="remember">{{t('Remember my answer for other plans')}}</button></p>
         <form v-if="sendingBack" class="handoff-reply" @submit.prevent="reply(answer)">
           <label class="sr-only" for="handoffAnswer">{{t('What should change?')}}</label>
           <input id="handoffAnswer" v-model="answer" type="text" maxlength="2000" dir="auto" autocomplete="off" :placeholder="t('What should change?')">
@@ -137,7 +158,7 @@ onBeforeUnmount(()=>{ window.removeEventListener('focus',refresh); window.remove
       </div>
 
       <div v-else class="handoff-status">
-        <p class="plan-note" role="status">{{status}} <a v-if="state==='ready'" href="#settings">{{t('Connected agents')}}</a></p>
+        <p class="plan-note" role="status">{{status}} <a v-if="state==='ready'&&!(planning&&canPlan)" href="#settings">{{t('Connected agents')}}</a></p>
         <button type="button" class="ghost-btn" :disabled="busy" @click="takeBack">{{t('Take back')}}</button>
       </div>
       <p v-if="failed" class="plan-note error" role="alert">{{t('That was not saved. Try again.')}}</p>
