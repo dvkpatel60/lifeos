@@ -3,8 +3,12 @@ import AgentSettings from './AgentSettings.vue'
 import AiFeatures from './AiFeatures.vue'
 import AiSettings from './AiSettings.vue'
 import { featureAi, featureOn } from './workspace-ai'
-import { ref } from 'vue'
+import { defineAsyncComponent, ref } from 'vue'
 import { useSettings } from './useSettings'
+
+// These bring the Growth module along, which no other section needs.
+const AboutYou = defineAsyncComponent(()=>import('./AboutYou.vue'))
+const DimensionOrder = defineAsyncComponent(()=>import('./DimensionOrder.vue'))
 
 const props = defineProps<{ active: boolean; params: Record<string, string> }>()
 const root = ref<HTMLElement>()
@@ -28,6 +32,8 @@ const { hasDraft, t, number, view, sections, travel, theme, preferences, waiting
         <div class="preference-row"><div><h3>Due-date notifications</h3><p id="dueNotifyHint">{{ t(!notify.supported ? 'This browser does not support notifications.' : notify.blocked ? 'Notifications are blocked for this site. Allow them in your browser settings to turn this on.' : 'Get a browser notification when a Kanban card, goal deadline or payment is due. Applies to this device while LifeOS is open.') }}</p></div><button type="button" class="secondary" id="dueNotifyToggle" :hidden="!notify.supported" :disabled="!notify.ready || notify.blocked || notify.busy" @click="toggleNotify">{{ t(notify.enabled ? 'Turn off' : 'Turn on') }}</button></div><p class="status" id="preferenceMessage" :class="messages.preference?.kind" role="status" aria-live="polite">{{ messages.preference?.text }}</p>
       </section>
       <AiSettings v-if="active" v-show="view==='workspace-ai'" :t="t" :number="number" />
+      <DimensionOrder v-if="active&&view==='priorities'" :t="t" :number="number" />
+      <AboutYou v-if="active&&view==='priorities'" :t="t" :number="number" />
       <AiFeatures v-if="active" v-show="view==='workspace-ai'" :t="t" :number="number" />
       <AgentSettings v-if="active" v-show="view==='agents'" :t="t" :number="number" />
       <section v-show="view==='email'" class="settings-card" id="email" aria-labelledby="emailTitle"><header class="section-heading"><div><h2 id="emailTitle">Email</h2></div></header>

@@ -37,6 +37,9 @@ services:
     restart: "no"
     environment:
       LIFEOS_LOCAL_AI_BASE_URL: http://localhost:11434/v1
+  planner:
+    image: $project-planner
+    restart: "no"
   db:
     restart: "no"
 YML
@@ -44,7 +47,7 @@ compose=(docker compose -p "$project" --env-file "$work/env" -f docker-compose.y
 
 cleanup() {
   "${compose[@]}" down --volumes >/dev/null 2>&1 || true
-  docker image rm "$project" >/dev/null 2>&1 || true
+  docker image rm "$project" "$project-planner" >/dev/null 2>&1 || true
   rm -f "$work/env" "$work/compose.yml"
   rmdir "$work" 2>/dev/null || true
 }

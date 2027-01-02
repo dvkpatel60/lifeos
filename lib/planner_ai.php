@@ -41,6 +41,14 @@ function planner_api(PDO $db, string $method, string $action, array $body, ?arra
         return ['state' => ai_feature_state($db, 'planner'), 'research' => planner_can_search($db, $settings), 'region' => $settings['region'],
             'spent' => ai_spent($db, 'feature:planner') / 1e6, 'limit' => ai_controls($db)['features']['planner']['limit']];
     }
+    if ($action === 'context') {
+        require_once __DIR__ . '/about_you.php';
+        api_method(['POST'], $method);
+        api_fields($body, ['todo_id', 'dimension_id']);
+        // What the user wrote only leaves while planning may run.
+        if (ai_feature_state($db, 'planner') !== 'ready') throw new ApiException(409, 'planner_unavailable', 'The planner is not ready.');
+        return about_context($db, new StateStore($db), api_text($body['todo_id'] ?? null, 'todo_id', 128, true), $body['dimension_id'] ?? null);
+    }
     if (!in_array($action, ['ask', 'search'], true)) throw new ApiException(404, 'not_found', 'API route not found.');
     api_method(['POST'], $method);
     try {

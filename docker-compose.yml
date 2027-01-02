@@ -32,8 +32,10 @@ services:
       LIFEOS_WEATHER_LONGITUDE: ${LIFEOS_WEATHER_LONGITUDE:-}
       LIFEOS_WEATHER_LOCATION: ${LIFEOS_WEATHER_LOCATION:-}
       TZ: ${LIFEOS_TIMEZONE:-UTC}
+      LIFEOS_PLANNER_DIR: /data/planner
     volumes:
       - attachments:/data/attachments
+      - planner:/data/planner
     depends_on:
       db:
         condition: service_healthy
@@ -43,6 +45,27 @@ services:
       timeout: 5s
       retries: 10
       start_period: 15s
+
+  # Plans todos once you turn the planner on in Settings, AI features. Until then it waits and sends nothing.
+  planner:
+    build:
+      context: .
+      target: planner
+    image: lifeos-planner
+    restart: unless-stopped
+    environment:
+      LIFEOS_BASE_URL: http://app
+      LIFEOS_INTERNAL_HOST: app
+      PLANNER_ACCESS_DIR: /data/planner
+      PLANNER_STATE_DIR: /data/planner/state
+    volumes:
+      - planner:/data/planner
+    depends_on:
+      app:
+        condition: service_healthy
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
 
   db:
     image: mysql:8.4
@@ -63,3 +86,4 @@ services:
 volumes:
   mysql:
   attachments:
+  planner:

@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use LifeOS\Http\Controllers\AboutYouController;
 use LifeOS\Http\Controllers\AgentTokensController;
 use LifeOS\Http\Controllers\ApiController;
 use LifeOS\Http\Controllers\AssistantChatController;
@@ -11,6 +12,7 @@ use LifeOS\Http\Controllers\AuthController;
 use LifeOS\Http\Controllers\CredentialsController;
 use LifeOS\Http\Controllers\HabitsController;
 use LifeOS\Http\Controllers\KanbanController;
+use LifeOS\Http\Controllers\DimensionOrderController;
 use LifeOS\Http\Controllers\FinanceAnalysisController;
 use LifeOS\Http\Controllers\MailController;
 use LifeOS\Http\Controllers\NotepadHistoryController;
@@ -54,6 +56,8 @@ Route::middleware(BrowserAccount::class)->group(function (): void {
     Route::any('/todo-handoffs.php', TodoHandoffsController::class);
     Route::any('/assistant-chats.php', AssistantChatsController::class);
     Route::any('/todo-plans.php', TodoPlansController::class);
+    Route::any('/about-you.php', AboutYouController::class);
+    Route::any('/dimension-order.php', DimensionOrderController::class);
     Route::any('/users.php', UsersController::class);
     Route::any('/weather.php', WeatherController::class);
     Route::get('/{path?}', AssetController::class)->where('path', '.*');
