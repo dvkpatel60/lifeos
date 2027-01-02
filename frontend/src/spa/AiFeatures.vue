@@ -4,7 +4,7 @@ import AiAmount from './AiAmount.vue'
 import AiSwitcher from './AiSwitcher.vue'
 import PlannerNotes from './PlannerNotes.vue'
 import FinanceIcon from './FinanceIcon.vue'
-import { OPENROUTER, aiConfig, loadAi, money, postAi, updateAi, type AiConfig, type AiFeature, type AiFeatureChoice } from './workspace-ai'
+import { OPENROUTER, aiConfig, isFreeModel, loadAi, money, postAi, updateAi, type AiConfig, type AiFeature, type AiFeatureChoice } from './workspace-ai'
 
 const props = withDefaults(defineProps<{t:(s:string,args?:Record<string,string>)=>string; number?:(n:number)=>string}>(),{number:String})
 const busy = ref(false), error = ref('')
@@ -103,6 +103,7 @@ onMounted(()=>loadAi())
           <template v-if="id==='planner'&&planner">
             <label class="check" for="plannerRecords"><input id="plannerRecords" type="checkbox" :checked="planner.records!==false" :disabled="busy" @change="savePlanner({records:($event.target as HTMLInputElement).checked},$event)"> <span>{{t('Consider my budget, schedule, goals and habits')}}</span></label>
             <p class="hint">{{t('When a plan needs them, short summaries go to this provider. Never notes, email or single expenses.')}}</p>
+            <p v-if="planner.records!==false&&isFreeModel(use.model)" id="plannerFreeModel" class="status error">{{t('This is a free model. Its provider may keep what it is sent.')}}</p>
             <template v-if="use.baseUrl===OPENROUTER">
               <label class="check" for="plannerResearch"><input id="plannerResearch" type="checkbox" :checked="planner.research" :disabled="busy" @change="savePlanner({research:($event.target as HTMLInputElement).checked},$event)"> <span>{{t('Look things up on the web')}}</span></label>
               <p class="hint">{{t('Adds facts with their sources to a plan. Each search costs about one cent, also with a free model. Only short search phrases are sent to the search engine, never your todo.')}}</p>

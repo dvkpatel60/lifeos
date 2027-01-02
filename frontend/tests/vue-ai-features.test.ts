@@ -49,6 +49,15 @@ describe('AI features',()=>{
     expect(field('#aiLimit-chat').value).toBe('')
     expect(wrapper.text()).toContain('Saved data changed elsewhere.')
   })
+  it('keeps records from the planner when asked, also after another change, and warns before a free model',async()=>{
+    config.features.planner = use(router,{limit:5,limited:true,model:'maker/model:free'}); config.planner.records = true; await show()
+    expect(wrapper.find('#plannerFreeModel').exists()).toBe(true)
+    await wrapper.get('#plannerRecords').setValue(false); await flushPromises()
+    config.planner.records = false; updateAi(config); await flushPromises()
+    expect(wrapper.find('#plannerFreeModel').exists()).toBe(false)
+    await wrapper.get('#plannerRegion').setValue('Ontario'); await flushPromises()
+    expect(posts.map(({records})=>records)).toEqual([false,false])
+  })
   it('saves a limit and removes it again, except for the planner',async()=>{
     config.features.planner = use(router,{limit:5,limited:true}); await show()
     await wrapper.get('#aiLimit-chat').setValue('2.5'); await flushPromises()

@@ -2282,6 +2282,7 @@
   "For example, home repair": "Par exemple, réparations à la maison",
   "Consider my budget, schedule, goals and habits": "Tenir compte de mon budget, de mon agenda, de mes objectifs et de mes habitudes",
   "When a plan needs them, short summaries go to this provider. Never notes, email or single expenses.": "Quand un plan en a besoin, de courts résumés vont à ce fournisseur. Jamais les notes, les e-mails ni les dépenses une par une.",
+  "This is a free model. Its provider may keep what it is sent.": "Ce modèle est gratuit. Son fournisseur peut conserver ce qui lui est envoyé.",
   "Start the planner": "Démarrer le planificateur",
   "Under Agents, add an agent with the access “Plan with your AI” and copy its token.": "Dans Agents, ajoutez un agent avec l’accès « Planifier avec votre IA » et copiez son jeton.",
   "In the planner folder of LifeOS, copy .env.example to .env and paste the token.": "Dans le dossier planner de LifeOS, copiez .env.example vers .env et collez-y le jeton.",

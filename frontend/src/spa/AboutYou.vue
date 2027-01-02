@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import GrowthIcon from './GrowthIcon.vue'
 import { requestAbout, type About, type AboutLine, type AboutPart } from './about-you'
 import { loadDimensions, type Dimension } from './useTodoRanking'
-import { featureAi, loadAi } from './workspace-ai'
+import { featureAi, loadAi, isFreeModel } from './workspace-ai'
 
 const MAX_LINES = 12
 const props = defineProps<{t:(key:string,params?:Record<string,string>)=>string; number:(value:number)=>string}>()
@@ -13,8 +13,7 @@ const drafts = ref<Record<string,string>>({})
 const busy = ref(false), error = ref('')
 const lifetime = new AbortController()
 onBeforeUnmount(()=>lifetime.abort())
-/** OpenRouter marks its free models in their names. Their providers may keep what is sent. */
-const freeModel = computed(()=>/(:|\/)free$/.test(featureAi('planner')?.model ?? ''))
+const freeModel = computed(()=>isFreeModel(featureAi('planner')?.model))
 
 async function run(action:()=>Promise<About>):Promise<boolean> {
   if (busy.value) return false

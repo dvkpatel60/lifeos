@@ -17,6 +17,8 @@ export const OPENROUTER = 'https://openrouter.ai/api/v1'
 export function featureAi(feature:AiFeature):(AiChoice&Partial<AiFeatureChoice>)|undefined {
   return aiConfig.value?.features?.[feature] ?? aiConfig.value
 }
+/** OpenRouter marks its free models in their names. Their providers may keep what is sent. */
+export const isFreeModel = (model?:string) => /(:|\/)free$/.test(model ?? '')
 /** Switched on, with a model to use. */
 export function featureOn(feature:AiFeature):boolean {
   const use=featureAi(feature)
