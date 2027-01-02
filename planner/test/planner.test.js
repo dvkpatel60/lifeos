@@ -40,6 +40,8 @@ function lifeos({ todos = [{ id: 'a/b', handoff: { state: 'ready', purpose: 'pla
   return { calls, async request(method, path, { body } = {}) {
     if (path === '/todo-agent/planner') return { state: 'ready', research: false, region: 'Testland', spent: 0, limit: 5, ...planner }
     if (path === '/todo-agent/planner/context') { this.asked = body; return about }
+    // These tests are about the worker and the fixed order of work; agent.test.js has the agent.
+    if (path === '/todo-agent/planner/step') throw Object.assign(new Error('No tools.'), { code: 'tools_unsupported' })
     if (path.startsWith('/todo-agent/planner/')) return this.model.reply(path, body)
     const action = path === '/todo-agent' ? 'list' : path.split('/').at(-1)
     calls.push([action, body, path])

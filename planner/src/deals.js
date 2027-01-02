@@ -24,10 +24,15 @@ Answer with one JSON object: {"brands": [...]} with at most ${MAX_BRANDS} object
 "page": the id of the page
 "quote": the exact words that say so, with the name of the brand, copied from the text of the page, 10 to 300 characters`
 
+/** A budget is never the model's own idea. */
+function checkNeeds(needs, written) {
+  if (needs.budget !== null && (typeof needs.budget !== 'number' || !(needs.budget > 0) || !numbers(written).includes(needs.budget))) throw new Error('"budget" must be a number that the user wrote, or null.')
+  return needs
+}
+
 const validNeeds = (written, personal) => value => {
   const items = list(value.items, 'items', 1, MAX_ITEMS).map(item => ({ name: text(item?.name, 'name', 80), phrase: phrase(item.phrase) })).filter(item => !personal(item.phrase))
-  const budget = value.budget ?? null
-  if (budget !== null && (typeof budget !== 'number' || !(budget > 0) || !numbers(written).includes(budget))) throw new Error('"budget" must be a number that the user wrote, or null.')
+  const { budget } = checkNeeds({ budget: value.budget ?? null }, written)
   const trend = phrase(value.trend)
   return { items, budget, trend: personal(trend) ? '' : trend }
 }
@@ -57,13 +62,14 @@ async function popular({ ask, trend, input, today }) {
 
 /**
  * What to buy, which brands are popular now, and live prices at the brands' own stores and the stores the user likes.
+ * needs: what to buy, when that is already worked out.
  * personal(text) tells whether a phrase would give away something the user wrote about themselves.
  */
-export async function findDeals({ ask, todo, about = null, today, shopping, personal = () => false, now = Date.now() }) {
+export async function findDeals({ ask, todo, about = null, today, shopping, needs = null, written = JSON.stringify(todo), personal = () => false, now = Date.now() }) {
   const nothing = { offers: [], brands: [], sources: [], report: 'Prices: nothing could be looked up.' }
   try {
     const input = { todo, ...(about && { about_user: about }) }
-    const { items, budget, trend } = await ask(NEEDS, input, validNeeds(JSON.stringify(todo), personal))
+    const { items, budget, trend } = needs ? checkNeeds(needs, written) : await ask(NEEDS, input, validNeeds(written, personal))
     if (!items.length) return nothing
     const brands = await popular({ ask, trend, input, today })
     const stores = [...shopping.stores, ...brands.flatMap(({ brand }) => brandStores(brand, shopping.currency))].slice(0, SHOP_LIMITS.stores)

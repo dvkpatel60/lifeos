@@ -20,6 +20,13 @@ foreach ($planner as $start => $answer) {
     if (str_starts_with($messages[0]['content'], $start)) exit(json_encode(['choices' => [['message' => ['role' => 'assistant', 'content' => json_encode($answer)]]], 'usage' => ['prompt_tokens' => 1000, 'completion_tokens' => 500]]));
 }
 
+// As an agent, it looks at the budget before it hands in the plan.
+if (str_starts_with($messages[0]['content'], 'You take a todo off')) {
+    $looked = end($messages)['role'] === 'tool';
+    $use = ['name' => $looked ? 'propose_plan' : 'read_records', 'arguments' => json_encode($looked ? $written + ['draft' => 'Slips to collect: work, bank, donations.'] : ['kind' => 'budget'])];
+    exit(json_encode(['choices' => [['message' => ['role' => 'assistant', 'content' => null, 'tool_calls' => [['id' => 'c' . count($messages), 'type' => 'function', 'function' => $use]]]]], 'usage' => ['prompt_tokens' => 1000, 'completion_tokens' => 500, 'total_tokens' => 1500]]));
+}
+
 $users = array_values(array_filter($messages, static fn ($message) => $message['role'] === 'user'));
 $asked = json_encode(end($users)['content']);
 $last = end($messages);

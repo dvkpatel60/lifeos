@@ -1,3 +1,4 @@
+import { planWithAgent } from '../src/agent.js'
 import { planTodo } from '../src/plan.js'
 
 export const CRITERIA = ['startable', 'complete', 'honest', 'concise']
@@ -22,14 +23,16 @@ const FITS = `"about_user" is the situation of the user. Count a plan that ignor
 
 /**
  * Plans one test todo with and without the brief, then has both scored without saying which is which.
+ * With agent, the free agent is compared with the fixed order of work, both with the brief, the same research and the same situation.
  * With about, both plans have the brief and only one knows the made-up situation of the user.
  */
-export async function compare({ ask, task, today, about = null, briefFirst = Math.random() < 0.5 }) {
+export async function compare({ ask, task, today, about = null, agent = false, research = null, briefFirst = Math.random() < 0.5 }) {
   // Both plans start from the same triage, so that only one thing differs.
   let triage
-  const shared = async (system, input, validate) => 'known_disciplines' in input ? triage ??= await ask(system, input, validate) : ask(system, input, validate)
+  const shared = Object.assign(async (system, input, validate) => 'known_disciplines' in input ? triage ??= await ask(system, input, validate) : ask(system, input, validate), { search: ask.search, step: ask.step })
   const detail = { todo: { title: task.title, notes: task.notes, due: '', subtasks: [] }, plan: {}, activity: [] }
-  const make = first => planTodo({ ask: shared, detail, today, useBrief: !!about || first, mayAsk: false, ...(about && first && { about: async () => about }) })
+  const knows = about && { about: async () => about }
+  const make = first => agent ? (first ? planWithAgent : planTodo)({ ask: shared, detail, today, research, mayAsk: false, ...knows }) : planTodo({ ask: shared, detail, today, useBrief: !!about || first, mayAsk: false, ...(first && knows) })
   const withBrief = await make(true)
   if (!withBrief.proposal.steps) return { title: task.title, dimension: task.dimension, skipped: 'needs no plan' }
   const without = await make(false)

@@ -19,6 +19,7 @@ use LifeOS\Http\Controllers\NotepadHistoryController;
 use LifeOS\Http\Controllers\NotepadSharesController;
 use LifeOS\Http\Controllers\SharedNoteController;
 use LifeOS\Http\Controllers\ObligationsController;
+use LifeOS\Http\Controllers\PlannerNotesController;
 use LifeOS\Http\Controllers\StateController;
 use LifeOS\Http\Controllers\TimeLogsController;
 use LifeOS\Http\Controllers\TodoHandoffsController;
@@ -39,6 +40,7 @@ Route::match(['get', 'post'], '/login.php', [AuthController::class, 'login']);
 Route::any('/logout.php', [AuthController::class, 'logout']);
 Route::middleware(BrowserAccount::class)->group(function (): void {
     Route::any('/state.php', StateController::class);
+    Route::any('/planner-notes.php', PlannerNotesController::class);
     Route::post('/assistant-chat.php/{action}', AssistantChatController::class)->whereIn('action', ['message', 'apply', 'cancel']);
     Route::get('/time-logs.php', TimeLogsController::class);
     Route::post('/time-logs.php/{action}', TimeLogsController::class)->whereIn('action', ['start', 'switch', 'stop', 'session']);

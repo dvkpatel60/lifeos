@@ -76,7 +76,7 @@ check(str_contains($raw, '"properties":{}'), 'Tools reach the provider unchanged
 // Who may plan.
 $feature('planner', ['enabled' => true, 'limit' => 1]);
 ai_prices_refresh($db, $catalog);
-check(array_diff_key($call('', []), ['shopping' => 1]) == ['state' => 'ready', 'research' => true, 'region' => '', 'spent' => 0.0, 'limit' => 1.0], 'Planning can start');
+check(array_diff_key($call('', []), ['shopping' => 1, 'records' => 1]) == ['state' => 'ready', 'research' => true, 'region' => '', 'spent' => 0.0, 'limit' => 1.0], 'Planning can start');
 check(!str_contains(json_encode(ai_settings_view($db)) . json_encode($call('', [])), 'sk-router'), 'The key is never shown');
 foreach ([null, ['name' => 'Codex', 'scopes' => AGENT_SCOPES]] as $other) {
     foreach (['', 'ask', 'search'] as $action) fails(fn () => planner_api($db, $action === '' ? 'GET' : 'POST', $action, $ask, $other, $http([])), 403, 'scope_required', 'Only a token made for it may use the AI');
@@ -113,6 +113,35 @@ planner_save($db, ['research' => false, 'stores' => ['https://www.Alpha.example/
 check($call('', [])['shopping'] === ['region' => '', 'currency' => LIFE_OS_CURRENCY, 'stores' => [['name' => 'alpha.example/ca', 'domain' => 'alpha.example/ca'], ['name' => 'beta.example', 'domain' => 'beta.example']]], 'The planner gets the stores and the currency');
 foreach ([['stores' => 'x'], ['stores' => ['nonsense']], ['stores' => array_fill(0, 13, 'a.example')]] as $body) fails(fn () => planner_save($db, ['research' => true] + $body), 422, 'validation_error', 'Refuses ' . json_encode($body));
 fails(fn () => $call('search', ['phrase' => 'desk'], $http([])), 409, 'research_off', 'No search while research is off');
+planner_save($db, ['research' => true]);
+
+// One step of an agent: the model chooses, the planner acts.
+$tool = ['name' => 'look_up', 'description' => 'd', 'parameters' => ['type' => 'object', 'properties' => ['q' => ['type' => 'string']]]];
+$first = [['role' => 'user', 'text' => '{}']];
+$chosen = ['choices' => [['message' => ['content' => null, 'tool_calls' => [['id' => 'c1', 'type' => 'function', 'function' => ['name' => 'look_up', 'arguments' => '{"q":"x"}']]]]]], 'usage' => ['total_tokens' => 12, 'cost' => 0.0001]];
+$sent = [];
+$step = $call('step', ['system' => 's', 'messages' => $first, 'tools' => [$tool]], $http($chosen));
+check($step['calls'] === [['id' => 'c1', 'name' => 'look_up', 'input' => ['q' => 'x']]] && $step['tokens'] === 12 && $sent[0]['body']['max_tokens'] === PLANNER_MAX_TOKENS, 'A step returns the calls of the model');
+$call('step', ['system' => 's', 'messages' => [...$first, ['role' => 'assistant', 'raw' => $step['raw']], ['role' => 'tools', 'results' => [['id' => 'c1', 'name' => 'look_up', 'content' => ['found' => []]]]]], 'tools' => [$tool]], $http($chosen));
+check($sent[1]['body']['messages'][3] === ['role' => 'tool', 'tool_call_id' => 'c1', 'content' => '{"found":[]}'], 'Results go back to the model');
+fails(fn () => $call('step', ['system' => 's', 'messages' => $first, 'tools' => [$tool]], $http(['error' => 'no tools'], 404)), 409, 'tools_unsupported', 'A model without tools is recognised');
+foreach ([['messages' => []], ['messages' => [['role' => 'system', 'text' => 'x']]], ['messages' => [['role' => 'assistant', 'raw' => []]]], ['tools' => [['name' => 'x']]], ['messages' => [['role' => 'user', 'text' => str_repeat('x', PLANNER_STEP_BYTES)]]]] as $bad) fails(fn () => $call('step', $bad + ['system' => 's', 'messages' => $first, 'tools' => [$tool]], $http([])), 422, 'validation_error', 'Refuses ' . substr(json_encode($bad), 0, 60));
+fails(fn () => $call('step', [], $http([]), ['name' => 'Other', 'scopes' => ['todos:read', 'todos:agent']]), 403, 'scope_required', 'Other agents cannot use it');
+
+// Records, as short summaries.
+$save = static fn (string $key, array $value) => $db->prepare('REPLACE INTO app_state (user_id, state_key, state_value) VALUES (?, ?, ?)')->execute([life_os_user_id(), $key, json_encode($value)]);
+$save('daramd_periods_v1', ['Current' => ['incomes' => [['amount' => 1000]], 'expenses' => [['amount' => 30, 'categoryId' => 'clothing', 'description' => 'A secret gift']], 'categories' => [['id' => 'clothing', 'label' => 'Clothing', 'target' => 150], ['id' => 'food', 'label' => 'Food', 'target' => 0, 'unlimited' => true]]]]);
+$budget = $call('records', ['kind' => 'budget']);
+check($budget['categories'] == [['category' => 'Clothing', 'limit' => 150, 'left' => 120.0]] && $budget['left_of_income'] == 970 && !str_contains(json_encode($budget), 'secret'), 'The budget has totals, never single expenses');
+$near = (new DateTimeImmutable('+3 days'))->format('Y-m-d');
+$save('edi_todos_v1', ['tasks' => [['id' => 'a', 'title' => 'Party', 'notes' => 'private note', 'due' => $near, 'done' => false], ['id' => 'b', 'title' => 'Done', 'due' => $near, 'done' => true], ['id' => 'c', 'title' => 'Far', 'due' => '2099-01-01', 'done' => false]]]);
+$save('edi_goals_v1', ['goals' => [['id' => 'g', 'title' => 'Run 10 km', 'deadline' => $near, 'notes' => 'private note'], ['id' => 'h', 'title' => 'Old', 'status' => 'archived', 'deadline' => $near]]]);
+$schedule = $call('records', ['kind' => 'schedule']);
+check(array_column($schedule['due'], 'title') === ['Party', 'Run 10 km'] && !str_contains(json_encode($schedule), 'private'), 'The schedule has open titles and dates only');
+check($call('records', ['kind' => 'goals']) === ['goals' => [['title' => 'Run 10 km', 'deadline' => $near]]], 'Open goals');
+fails(fn () => $call('records', ['kind' => 'notes']), 422, 'validation_error', 'Notes are not available');
+planner_save($db, ['research' => true, 'records' => false]);
+fails(fn () => $call('records', ['kind' => 'budget']), 409, 'records_off', 'The user can keep records out');
 planner_save($db, ['research' => true]);
 
 // A limit holds before anything is sent, also for requests at the same moment.

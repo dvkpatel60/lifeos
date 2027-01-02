@@ -1,6 +1,7 @@
-import { planTodo, QuestionError } from './plan.js'
+import { planWithAgent } from './agent.js'
+import { planTodo, prepare, QuestionError, triage } from './plan.js'
 import { BudgetError, StoppedError } from './state.js'
-import { ModelError } from './model.js'
+import { ModelError, ToolsError } from './model.js'
 
 const LEASE_MINUTES = 15
 /** LifeOS no longer wants anything from this claim: the user took the todo back, finished or deleted it. */
@@ -9,8 +10,20 @@ const GONE = ['claim_lost', 'todo_closed', 'not_found', 'plan_accepted']
 /** A plan is still useful when there is no room for another playbook. */
 const ignoreFull = error => { if (error.code !== 'too_many_playbooks') throw error }
 
+/** The agent, or the fixed order of work when the model cannot use tools. */
+export async function makePlan(options) {
+  const { ask, detail, today, playbooks } = options
+  // Both start with the same look at the todo, so it is paid for once.
+  const first = await triage({ ask, input: prepare(detail, today).input, playbooks })
+  try { return await planWithAgent({ ...options, first }) }
+  catch (error) {
+    if (!(error instanceof ToolsError)) throw error
+    return planTodo({ ...options, first })
+  }
+}
+
 /** Plans at most one todo, when LifeOS says that planning is on and within its limit. Returns what happened, for the log: never the content of the todo. */
-export async function runOnce({ client, ask, state, config, isStopped, plan = planTodo }) {
+export async function runOnce({ client, ask, state, config, isStopped, plan = makePlan }) {
   if (isStopped()) return 'off'
   const planner = await client.request('GET', '/todo-agent/planner')
   if (planner.state !== 'ready') return planner.state
@@ -27,11 +40,17 @@ export async function runOnce({ client, ask, state, config, isStopped, plan = pl
     throw error
   }
   const held = { claim_id: claim.claim_id }
+  let lastNote
   try {
     const playbooks = { all: await client.request('GET', '/todo-agent/playbooks'), save: body => client.request('POST', '/todo-agent/playbooks', { body }).catch(ignoreFull) }
     const { proposal, report } = await plan({ ask, playbooks, detail: claim, today, shopping: config.shopping ?? planner.shopping ?? null, research: planner.research ? { region: planner.region } : null,
       about: dimension => client.request('POST', '/todo-agent/planner/context', { body: { todo_id: next.id, dimension_id: dimension } }),
-      onProgress: note => write('progress', { ...held, note, lease_minutes: LEASE_MINUTES }) })
+      records: planner.records ? kind => client.request('POST', '/todo-agent/planner/records', { body: { kind } }) : null,
+      onProgress: async note => {
+        if (note === lastNote) return
+        lastNote = note
+        await write('progress', { ...held, note, lease_minutes: LEASE_MINUTES })
+      } })
     await write('propose', { ...held, plan: proposal })
     await write('finish', { ...held, report })
     state.succeeded(next.id)
