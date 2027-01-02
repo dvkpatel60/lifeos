@@ -8,6 +8,18 @@ COPY frontend/src ./src
 COPY public_html/ /build/public_html/
 RUN npm run build
 
+# The planner is a separate, small image: docker build --target planner
+FROM node:22-bookworm-slim AS planner
+WORKDIR /app
+COPY mcp/package.json ./mcp/
+COPY mcp/src/client.js ./mcp/src/
+COPY planner/package.json ./planner/
+COPY planner/src ./planner/src
+# The account of Apache in the app image, because both use the private folder with the planner's access.
+RUN mkdir -p /data/planner && chown 33:33 /data/planner && chmod 700 /data/planner
+USER 33:33
+CMD ["node", "planner/src/index.js"]
+
 FROM composer:2 AS composer-bin
 FROM php:8.3-apache
 
@@ -36,8 +48,9 @@ RUN COMPOSER_ALLOW_SUPERUSER=1 composer dump-autoload --working-dir=laravel --no
     && sed -ri "s#/var/www/html#${APP_DIR}/laravel/public#g" /etc/apache2/sites-available/000-default.conf \
     && printf '<Directory %s/laravel/public>\n    AllowOverride All\n    Require all granted\n</Directory>\nServerName localhost\n' "${APP_DIR}" > /etc/apache2/conf-available/lifeos.conf \
     && a2enconf lifeos \
-    && mkdir -p /data/attachments laravel/bootstrap/cache laravel/storage/framework/cache laravel/storage/framework/sessions laravel/storage/framework/views laravel/storage/logs \
-    && chown -R www-data:www-data /data/attachments laravel/bootstrap/cache laravel/storage \
+    && mkdir -p /data/attachments /data/planner laravel/bootstrap/cache laravel/storage/framework/cache laravel/storage/framework/sessions laravel/storage/framework/views laravel/storage/logs \
+    && chown -R www-data:www-data /data/attachments /data/planner laravel/bootstrap/cache laravel/storage \
+    && chmod 700 /data/planner \
     && ln -s /data/attachments "/var/www/.lifeos-files-$(php -r 'echo substr(hash("sha256", getenv("APP_DIR")), 0, 12);')"
 
 VOLUME ["/data/attachments"]

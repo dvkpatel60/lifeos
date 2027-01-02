@@ -7,9 +7,12 @@ by-hand side follows from where the app keeps things, so read it as an estimate.
 import time
 from datetime import date, timedelta
 
-from harness import Agent, run_planner
+from harness import Agent
 
 TODOS, BOARDS, GOALS, NOTES = "edi_todos_v1", "kanban_boards_v1", "edi_goals_v1", "edi_notepad_v1"
+
+# The planner looks for work every ten seconds.
+PLANNER_SECONDS = 40
 
 
 def measured(what, hand, helped):
@@ -293,15 +296,8 @@ def planner(app):
     app.call("/finance-analysis.php", "POST", {"action": "save", "provider": "openai_compatible", "key": "", "model": "played", "baseUrl": "http://localhost:11434/v1"})
     seed_todos(app, [task("tax", "File the tax return", day(app, 2))])
 
-    token = []
-
     def connect():
         app.fresh("settings")
-        app.click(".settings-nav a", "Agents")
-        app.type("#agentName", "Planner")
-        app.choose("#agentAccess", "Plan with your AI (for the planner)")
-        app.click("#agents form button[type=submit]")
-        token.append(app.find("#agentToken").get_attribute("value"))
         app.click(".settings-nav a", "AI")
         app.click("[data-feature=planner] .switch")
         set_amount(app, "#aiLimit-planner", "2")
@@ -311,34 +307,32 @@ def planner(app):
     def ask_for_plan():
         app.fresh("todo")
         app.click(".task", "File the tax return")
-        app.click(".handoff summary", "Get help with this")
-        app.click(".handoff button", "Ask for a plan")
+        app.click(".handoff button", "Plan it")
         app.find(".handoff-status")
 
+    settings = lambda: app.call("/finance-analysis.php")
+    planners = lambda: [agent["revoked_at"] is None for agent in app.call("/agent-tokens.php")["data"] if agent["name"] == "LifeOS planner"]
     setup = app.measure(connect)
-    token = token[0]
+    app.until(lambda: settings()["plannerPresence"] == "running", "LifeOS to start its planner", PLANNER_SECONDS)
+    app.until(lambda: "is running" in app.find("#plannerPresence").text, "Settings to say so", PLANNER_SECONDS)
     app.shot("planner-settings")
-    holds("idle" in run_planner(app, token), "The planner should have nothing to do yet")
     helped = app.measure(ask_for_plan)
-    log = run_planner(app, token)
-    holds("planned" in log, "The planner said: " + log[-300:])
-    app.fresh("todo")
-    app.click(".task", "File the tax return")
+    app.until(lambda: any("Accept plan" in button.text for button in app.all(".plan button")), "the plan, without a reload", PLANNER_SECONDS)
+    app.shot("planner-plan")
     app.click(".plan button", "Accept plan")
     app.until(lambda: len(todo(app, "File the tax return")["subtasks"]) == 3, "the steps to be saved")
-    app.shot("planner-plan")
 
     # Four answers of 1,000 and 500 tokens, at 1 and 4 dollars per million.
-    use = app.call("/finance-analysis.php")["features"]["planner"]
+    use = settings()["features"]["planner"]
     expect([use["state"], round(use["spent"], 6)], ["ready", 0.012], "what the plan cost")
     app.call("/finance-analysis.php", "POST", {"action": "feature", "feature": "planner", "limit": 0.01})
-    holds("limit" in run_planner(app, token), "The monthly limit did not stop the planner")
+    expect(planners(), [True], "working planners after a new limit")
     app.fresh("settings")
     app.click(".settings-nav a", "AI")
     app.find("[data-feature=planner] .paused", "too little is left")
     app.click("[data-feature=planner] .switch")
     app.gone("[data-feature=planner] .feature-body")
-    holds("Planning is off" in run_planner(app, token), "Turning planning off did not stop the planner")
+    expect([settings()["plannerPresence"], planners()], ["off", [False]], "the access of a planner that is switched off")
     return [cost("actions to set up once", setup.actions), cost("actions to ask for a plan", helped.actions)]
 
 
