@@ -44,12 +44,18 @@ function agent_token_create(PDO $db, array $body, ?int $now = null): array
     }
     $days = $body['expires_in_days'] ?? 90;
     if (!is_int($days) || $days < 1 || $days > 365) throw new ApiException(422, 'validation_error', 'expires_in_days must be a whole number from 1 to 365.');
+    return agent_token_issue($db, $name, array_values(array_intersect($known, $scopes)), $days, $now);
+}
+
+/** @param list<string> $scopes */
+function agent_token_issue(PDO $db, string $name, array $scopes, int $days, int $now): array
+{
     $active = $db->prepare('SELECT COUNT(*) FROM agent_tokens WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?');
     $active->execute([life_os_user_id(), $now]);
     if ((int) $active->fetchColumn() >= AGENT_TOKEN_LIMIT) throw new ApiException(409, 'too_many_tokens', 'Revoke an agent before adding another.');
 
     $token = AGENT_TOKEN_PREFIX . bin2hex(random_bytes(32));
-    $row = ['id' => api_uuid(), 'name' => $name, 'scopes' => implode(' ', array_intersect($known, $scopes)),
+    $row = ['id' => api_uuid(), 'name' => $name, 'scopes' => implode(' ', $scopes),
         'created_at' => $now, 'expires_at' => $now + $days * AGENT_DAY, 'last_used_at' => null, 'revoked_at' => null];
     // The token is 256 random bits, so a plain hash cannot be reversed by guessing.
     $db->prepare('INSERT INTO agent_tokens (id, user_id, name, token_hash, scopes, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)')

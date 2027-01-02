@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AiAmount from './AiAmount.vue'
 import AiSwitcher from './AiSwitcher.vue'
 import FinanceIcon from './FinanceIcon.vue'
@@ -28,6 +28,16 @@ const rows = computed(()=>FEATURES.flatMap(item=>{
   return use ? [{...item,use,paused:PAUSED[use.state]}] : []
 }))
 const planner = computed(()=>aiConfig.value?.planner)
+const PRESENCE:Record<string,string> = {
+  starting:'The planner is starting…',
+  running:'The planner is running.',
+  stopped:'The planner is not running. Start LifeOS again with “docker compose up -d”.',
+}
+const presence = computed(()=>aiConfig.value?.plannerPresence)
+const START_CHECK = 5000
+let startCheck:ReturnType<typeof setInterval>|undefined
+watch(presence,now=>{ clearInterval(startCheck); if (now==='starting') startCheck = setInterval(()=>{ if (!busy.value) void loadAi() },START_CHECK) },{immediate:true})
+onBeforeUnmount(()=>clearInterval(startCheck))
 // OpenRouter tells what each request cost; for other providers LifeOS needs their prices.
 const counted = (use:AiFeatureChoice) => use.baseUrl===OPENROUTER || !!use.price || use.spent>0
 const asksPrice = (use:AiFeatureChoice) => use.limited && !!use.model && use.baseUrl!==OPENROUTER
@@ -96,7 +106,8 @@ onMounted(()=>loadAi())
                 <p class="hint">{{t('Used in searches, so that rules and prices fit where you live.')}}</p>
               </template>
             </template>
-            <details><summary>{{t('Start the planner')}}</summary>
+            <p v-if="presence&&PRESENCE[presence]" id="plannerPresence" class="hint" role="status">{{t(PRESENCE[presence])}}</p>
+            <details v-else-if="presence!=='off'"><summary>{{t('Start the planner')}}</summary>
               <ol>
                 <li>{{t('Under Agents, add an agent with the access “Plan with your AI” and copy its token.')}}</li>
                 <li>{{t('In the planner folder of LifeOS, copy .env.example to .env and paste the token.')}}</li>

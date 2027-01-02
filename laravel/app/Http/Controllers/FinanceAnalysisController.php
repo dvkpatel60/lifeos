@@ -16,6 +16,7 @@ final class FinanceAnalysisController extends BrowserEndpoint
     {
         require_once dirname(__DIR__, 4).'/lib/workspace_ai.php';
         require_once dirname(__DIR__, 4).'/lib/planner_ai.php';
+        require_once dirname(__DIR__, 4).'/lib/planner_access.php';
         $this->method($request, ['GET', 'POST']);
         $session = $request->session();
         // Earlier versions kept the key in the session; drop any copy left behind.
@@ -43,6 +44,9 @@ final class FinanceAnalysisController extends BrowserEndpoint
                     'price' => ai_price_save($db, $body),
                     'planner' => planner_save($db, $body),
                 };
+                if ($action === 'feature') {
+                    planner_access_sync($db);
+                }
                 ai_prices_refresh($db);
                 $session->forget('assistant_chat_pending');
                 return $this->settings($db, $session->token());
@@ -79,6 +83,6 @@ final class FinanceAnalysisController extends BrowserEndpoint
 
     private function settings(\PDO $db, string $csrf): Response
     {
-        return $this->reply(['csrf' => $csrf, 'planner' => planner_settings($db)] + ai_settings_view($db));
+        return $this->reply(['csrf' => $csrf, 'planner' => planner_settings($db), 'plannerPresence' => planner_presence($db)] + ai_settings_view($db));
     }
 }

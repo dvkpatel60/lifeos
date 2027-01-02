@@ -33,3 +33,14 @@ frontend/*
 !frontend/spa.vite.config.ts
 !frontend/kanban-controller-plugin.mjs
 !frontend/src/
+
+!mcp/
+mcp/*
+!mcp/package.json
+!mcp/src/
+mcp/src/*
+!mcp/src/client.js
+!planner/
+planner/*
+!planner/package.json
+!planner/src/

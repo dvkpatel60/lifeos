@@ -88,6 +88,40 @@ check($rank([$task('sale', ['due' => $in(90), 'opportunity_ends_on' => $in(5)])]
 $text = static fn (array $fields): string => $rank([$task('a', $fields)])[0]['reason']['text'];
 check($text(['due' => $in(0)]) === 'Due today' && $text(['due' => $in(-1)]) === 'Overdue by 1 day' && $text([]) === 'No due date', 'Short reasons');
 check($text(['due' => $in(6)]) === 'Coming up: 6 days left' && $text(['due' => $in(7)]) === 'Can wait: 7 days left', 'Later reasons');
+// The user's order of the parts of life, in 60 made-up weeks.
+mt_srand(7);
+$parts = ['spirituality', 'health', 'relationships', 'finance', 'self-growth', 'rest'];
+$weeks = $moved = 0;
+for ($week = 0; $week < 60; $week++) {
+    $todos = [];
+    for ($i = 0; $i < 15; $i++) {
+        $todos[] = $task("t$i", array_filter(['due' => mt_rand(0, 2) ? $in(mt_rand(-3, 60)) : null, 'consequence' => mt_rand(0, 3), 'estimate_minutes' => mt_rand(10, 600),
+            'dimension_id' => mt_rand(0, 4) ? $parts[mt_rand(0, 5)] : null], static fn ($value) => $value !== null));
+    }
+    $set = $parts;
+    shuffle($set);
+    $before = todo_rank($todos, [], [], TODAY, $set);
+    $place = mt_rand(1, 5);
+    $part = $set[$place];
+    array_splice($set, $place, 1);
+    array_splice($set, $place - 1, 0, [$part]);
+    $after = todo_rank($todos, [], [], TODAY, $set);
+    $rankOf = array_column($after, 'rank', 'id');
+    foreach ($before as $row) if ($row['dimensionId'] === $part) { $weeks += (int) ($rankOf[$row['id']] > $row['rank']); $moved += (int) ($rankOf[$row['id']] < $row['rank']); }
+    check(array_column($before, 'band') === array_column($after, 'band'), 'An order never puts a todo above a more urgent one');
+}
+check($weeks === 0 && $moved > 0, 'Moving a part of life up never lowers its todos');
+$bill = $task('bill', ['due' => $in(1), 'estimate_minutes' => 30, 'dimension_id' => 'finance']);
+$walk = $task('walk', ['dimension_id' => 'health']);
+check($order(todo_rank([$walk, $bill], [], [], TODAY, ['health', 'finance', 'rest', 'self-growth', 'relationships', 'spirituality'])) === 'bill walk', 'A bill due tomorrow stays above the most important part of life');
+$save = $task('save', ['dimension_id' => 'finance']);
+foreach ([['health', 'walk plain save'], ['finance', 'save plain walk']] as [$first, $expected]) {
+    $set = [$first, ...array_values(array_diff($parts, [$first, 'health', 'finance'])), $first === 'health' ? 'finance' : 'health'];
+    check($order(todo_rank([$task('plain'), $walk, $save], [], [], TODAY, $set)) === $expected, 'The order decides between equals, and a todo without a part of life stands in the middle');
+}
+check($order(todo_rank([$walk, $task('tax', ['dimension_id' => 'finance', 'consequence' => 3])], [], [], TODAY, ['health', ...array_diff($parts, ['health'])])) === 'tax walk', 'Serious consequences come before the order');
+check($order(todo_rank([$walk, $save], [], ['finance'], TODAY, ['health', ...array_diff($parts, ['health'])])) === 'save walk', 'A neglected part of life comes before the order');
+
 check($rank([]) === [], 'No todos give an empty list');
 
 echo "todo priority checks passed: $checks\n";
